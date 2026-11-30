@@ -577,7 +577,7 @@ window.DMS_CONFIG = {
   supabaseUrl: "https://dagrypfvgkkgmeupbvar.supabase.co",
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   apiBase: "/api",
-  version: "0.17.0", dateVersion: "27 novembre 2026"
+  version: "0.18.0", dateVersion: "30 novembre 2026"
 };
 
 </script>
@@ -1531,7 +1531,17 @@ function supabaseApi(cfg) {
     sujets: async code => { let q = sb.from("v_sujet").select("*"); if (code) q = q.eq("rencontre", code); return ok(await q.order("id")).map(mapS); },
     creerSujet: d => rpc("creer_sujet", { p: d }),
     majSujet: (id, d) => rpc("maj_sujet", { p_id: Number(id), p: d }),
-    kpi: dept => rpc("kpi_liste", { p_dept: dept || null }),
+    kpi: async dept => (await rpc("kpi_liste", { p_dept: dept || null }) || []).filter(k => k.actif !== false),
+    kpiBanque: async dept => (await rpc("kpi_liste", { p_dept: dept || null })) || [],
+    majKpiActif: (code, actif) => rpc("maj_kpi_actif", { p_code: code, p_actif: !!actif }),
+    wrikeSuivis: () => rpc("wrike_suivis"),
+    majWrikeSuivi: d => rpc("maj_wrike_suivi", { p: d }),
+    wrikeDeplacements: tous => rpc("wrike_deplacements", { p_tous: !!tous }),
+    traiterDeplacement: (id, decision, raison) => rpc("traiter_deplacement", { p_id: Number(id), p_decision: decision, p_raison: raison }),
+    wrikeScan: async forcer => { if (!sb.functions) return null;
+      const { data, error } = await sb.functions.invoke("wrike", { body: { action: "scan", forcer: !!forcer } });
+      if (error) { let m = error.message; try { const j = await error.context.json(); m = j.erreur || m; } catch (e) {} throw new Error(m); }
+      return data; },
     majCible: (code, d) => rpc("maj_cible", { p_code: code, p_cible: Number(d.cible) }),
     saisirKpi: (code, d) => rpc("saisir_kpi", { p_code: code, p_debut: d.date, p_valeur: d.valeur === null || d.valeur === "" ? null : Number(d.valeur) }),
     majBareme: d => rpc("maj_bareme", { p_min: Number(d.minutesMin), p_cout: Number(d.coutMin), p_secu: !!d.securiteToujours }),
@@ -3449,6 +3459,7 @@ async function vStructure() {
         <td><button class="btn small" type="button" data-act="st-e-edit" data-code="${esc(t.code)}">Modifier</button></td></tr>`).join("")}
       </tbody></table></div>
       <p class="small muted">Les membres d'une équipe se choisissent dans Administration > Personnes.</p></div>
+    ${await wsSection()}
     <div class="card" style="margin-top:14px"><h3>Questions des tournées gemba</h3><p class="small" style="margin:4px 0 8px">Les grilles et leurs questions se modifient dans l'onglet Gemba, carte « Grilles de vérification ».</p><a class="btn small" href="#gemba">Aller aux grilles gemba</a></div>`;
 }
 
@@ -3521,11 +3532,54 @@ async function stEquipeForm(code) {
   });
 }
 
+/* ---------- Étapes Wrike déplacées (proposées à l'équipe du département) ---------- */
+let WD = [], WS = [];
+async function wdCharger() { if (!Api.wrikeDeplacements) return []; try { WD = await Api.wrikeDeplacements(false); } catch (e) { WD = []; } return WD; }
+const wdSens = d => d.jours > 0 ? `reculée de ${d.jours} jour${d.jours > 1 ? "s" : ""}` : `devancée de ${-d.jours} jour${d.jours < -1 ? "s" : ""}`;
+function wdHtml(l) {
+  if (!l || !l.length) return "";
+  return `<div class="card wd" style="margin:10px 0"><h3 style="margin:0 0 4px">Étapes Wrike déplacées à confirmer (${l.length})</h3><p class="small muted" style="margin:0 0 8px">Déplacées de 3 jours ou plus. Créez l'écart, ou ignorez si le déplacement était voulu.</p>
+   <ul class="list-plain">${l.map(d => `<li><span><strong>${esc(d.titre || "Étape")}</strong> · ${esc(d.projet || "")}<br><span class="small ${d.jours > 0 ? "wr-late" : ""}">${wdSens(d)} : ${fmtD(d.ancienne)} → ${fmtD(d.nouvelle)}</span>${d.lien ? ` · <a class="small" href="${esc(d.lien)}" target="_blank" rel="noopener">Ouvrir dans Wrike</a>` : ""}</span><button class="btn small" type="button" data-act="st-wd" data-id="${d.id}">Traiter</button></li>`).join("")}</ul></div>`;
+}
+function wdModal(id) {
+  const d = WD.find(x => x.id === Number(id)); if (!d) return;
+  modal(`<h2>Étape Wrike déplacée</h2><p style="margin:0 0 10px"><strong>${esc(d.titre || "Étape")}</strong> · ${esc(d.projet || "")}<br>${wdSens(d)} : ${fmtD(d.ancienne)} → ${fmtD(d.nouvelle)}</p>
+   <div class="form"><label class="full" for="wd-raison">Raison du déplacement<textarea id="wd-raison" maxlength="300" rows="3" placeholder="Ex. le client a reporté la livraison"></textarea></label><div id="wd-msg" class="full"></div>
+   <div class="full small muted">« Créer l'écart » l'inscrit au T1 du département, type « Étape de projet déplacée (Wrike) ». « Ignorer » le classe comme déplacement voulu ; il ne compte plus dans le KPI.</div>
+   <div class="full row" style="justify-content:flex-end;flex-wrap:wrap"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn" type="button" data-act="st-wd-ignorer" data-id="${d.id}">Ignorer : déplacement voulu</button><button class="btn primary" type="button" data-act="st-wd-ecart" data-id="${d.id}">Créer l'écart</button></div></div>`);
+}
+async function wdTraiter(id, decision) {
+  const r = ($("#wd-raison").value || "").trim(); if (!r) { formErr("wd-msg", "Inscrivez la raison du déplacement."); return; }
+  const eid = await Api.traiterDeplacement(Number(id), decision, r);
+  WD = WD.filter(x => x.id !== Number(id)); fermerModal(true);
+  if (decision === "ecart" && eid) modal(`<h2>Écart créé</h2><p>L'écart a été inscrit au T1 du département. Il suit maintenant la cascade habituelle.</p><div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button></div>`);
+  render();
+}
+async function wsSection() {
+  if (!Api.wrikeSuivis) return "";
+  try { WS = await Api.wrikeSuivis(); } catch (e) { return `<div class="card" style="margin-top:14px"><h3>Projets Wrike suivis</h3><div class="notice bad">${esc(e.message)}</div></div>`; }
+  const inp = "border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface)";
+  return `<div class="card" style="margin-top:14px"><div class="row between"><h3>Projets Wrike suivis (étapes déplacées)</h3>${WS.length ? `<button class="btn small" type="button" data-act="st-ws-scan">Lire maintenant</button>` : ""}</div>
+   <p class="small" style="margin:4px 0 8px">Le portail note chaque jour les dates des étapes de ces dossiers ou projets Wrike. Une étape devancée ou reculée de 3 jours ou plus est proposée à l'équipe du département, qui crée l'écart ou l'ignore. La première lecture sert de point de départ.</p>
+   ${WS.length ? `<div class="scroll"><table class="t"><thead><tr><th>Nom</th><th>Département</th><th>Étapes suivies</th><th>Dernière lecture</th><th></th></tr></thead><tbody>${WS.map(s => `<tr class="${s.actif ? "" : "muted"}"><td>${esc(s.nom)}<br><a class="small" href="${esc(s.lien)}" target="_blank" rel="noopener">Ouvrir dans Wrike</a></td><td>${esc(deptNom(s.dept))}</td><td class="num">${s.etapes}</td><td class="small">${s.dernierScan ? new Date(s.dernierScan).toLocaleString("fr-CA", { dateStyle: "medium", timeStyle: "short" }) : "jamais"}${s.message ? "<br>" + esc(s.message) : ""}</td><td><button class="btn small" type="button" data-act="st-ws-actif" data-id="${s.id}">${s.actif ? "Retirer" : "Remettre"}</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="muted small">Aucun projet suivi pour l'instant.</div>`}
+   <form id="f-ws" class="row" style="margin-top:10px;flex-wrap:wrap"><input id="ws-nom" maxlength="80" placeholder="Nom (ex. Projets Vision)" aria-label="Nom du suivi" style="${inp}"><input id="ws-lien" maxlength="300" placeholder="Lien du dossier ou du projet Wrike (Copier le lien)" aria-label="Lien Wrike" style="${inp};flex:1;min-width:220px"><select id="ws-dept" aria-label="Département">${REF.departements.map(d => `<option value="${d.code}" ${d.code === "VIS" ? "selected" : ""}>${esc(d.nom)}</option>`).join("")}</select><button class="btn primary" type="submit">Suivre</button></form><div id="ws-msg"></div></div>`;
+}
+document.addEventListener("submit", async ev => {
+  if (ev.target.id !== "f-ws") return; ev.preventDefault();
+  try { await Api.majWrikeSuivi({ nom: $("#ws-nom").value, lien: $("#ws-lien").value, dept: $("#ws-dept").value });
+    if (Api.wrikeScan) await Api.wrikeScan(true).catch(() => {}); render(); } catch (err) { formErr("ws-msg", err.message); }
+});
+
 document.addEventListener("click", async ev => {
   const a = ev.target.closest("[data-act^='st-']"); if (!a) return;
   const act = a.dataset.act;
   try {
     if (act === "st-wrike") await wrikeCharger(a);
+    else if (act === "st-wd") wdModal(a.dataset.id);
+    else if (act === "st-wd-ecart") await wdTraiter(a.dataset.id, "ecart");
+    else if (act === "st-wd-ignorer") await wdTraiter(a.dataset.id, "ignorer");
+    else if (act === "st-ws-scan") { a.disabled = true; a.textContent = "Lecture…"; const r = await Api.wrikeScan(true); if (r && r.erreur) throw new Error(r.erreur); render(); }
+    else if (act === "st-ws-actif") { const s = WS.find(x => x.id === Number(a.dataset.id)); if (s) { await Api.majWrikeSuivi({ id: s.id, nom: s.nom, lien: s.lien, dept: s.dept, actif: !s.actif }); render(); } }
     else if (act === "st-r-new") await stRencontreForm(null);
     else if (act === "st-r-edit") await stRencontreForm(a.dataset.code);
     else if (act === "st-e-new") await stEquipeForm(null);
@@ -3587,6 +3641,7 @@ async function boot() {
   const cfg = window.DMS_CONFIG;
   $("#version").textContent = `v${cfg.version} · ${cfg.dateVersion}`;
   renderWho();
+  if (Api.wrikeScan && !window.__wrikeScan) { window.__wrikeScan = true; Api.wrikeScan(false).catch(() => {}); }
   if (!ui.meeting && RENC.length) ui.meeting = (RENC.find(r => myTeams().includes(r.equipe)) || RENC[0]).code;
   render();
 }
@@ -3642,7 +3697,8 @@ async function vAccueil() {
   const hors = kpi.filter(k => myDepts().includes(k.dept)).filter(k => kpiState(k) === "bad");
   const date = new Date().toLocaleDateString("fr-CA", { weekday: "long", day: "numeric", month: "long" });
   const avisH = typeof avisBandeau === "function" ? await avisBandeau(myDepts().length ? myDepts() : null) : "";
-  return avisH + `<div class="row between" style="margin-bottom:14px"><div><h2>Bonjour ${esc(prenom)}</h2><div class="muted">${date} · ${esc(ME.role || "")}</div></div><button class="btn primary" type="button" data-act="new">+ Documenter un écart</button></div>
+  const wdH = typeof wdCharger === "function" ? wdHtml((await wdCharger()).filter(d => myDepts().includes(d.dept))) : "";
+  return avisH + wdH + `<div class="row between" style="margin-bottom:14px"><div><h2>Bonjour ${esc(prenom)}</h2><div class="muted">${date} · ${esc(ME.role || "")}</div></div><button class="btn primary" type="button" data-act="new">+ Documenter un écart</button></div>
   <div class="home">
    <div class="card"><h3>Mes rencontres</h3>${meets.length || SUITES.length ? `<ul class="list-plain">${meets.map(r => `<li><span><strong>${esc(r.nom)}</strong><br><span class="small muted">${esc(r.frequence)} · ${r.dureeMin} min</span></span><button class="btn small" type="button" data-act="goto-meet" data-code="${r.code}">Ouvrir</button></li>`).join("")}${SUITES.filter(s => s.actif !== false).map(s => `<li><span><strong>${esc(s.nom)}</strong> ${s.prive ? `<span class="pill neutral">Privée</span>` : ""}<br><span class="small muted">${s.nbTenues} rencontre(s)${s.derniere ? " · dernière " + fmtD(s.derniere) : ""}${s.actionsOuvertes ? ` · ${s.actionsOuvertes} action(s) ouverte(s)` : ""}</span></span><button class="btn small" type="button" data-act="b-goto" data-code="${esc(s.code)}">Ouvrir</button></li>`).join("")}</ul>` : `<div class="empty">Aucune rencontre attitrée.</div>`}</div>
    <div class="card"><h3>À traiter dans mes équipes</h3>${aTraiter.length ? `<ul class="list-plain">${aTraiter.map(x => `<li><span><span class="pill lvl">T${x.t.strate}</span> ${esc(x.t.nom)}${x.r ? `<br><span class="small muted">${x.r} solution(s) à lire à l'équipe</span>` : ""}</span><span class="count num">${x.n}</span></li>`).join("")}</ul>` : `<div class="empty">Aucune équipe attitrée.</div>`}</div>
@@ -3667,7 +3723,8 @@ async function vRencontres() {
   const el = run ? Math.floor((Date.now() - run.start) / 1000) : 0;
   const ac = typeof acCharger === "function" && m.points.some(p => AC_BLOCS.includes(p.bloc)) ? await acCharger() : null;
   const pm = Api.postmortems && m.points.some(p => p.bloc === "postmortems") ? await Api.postmortems() : null;
-  const ctx = { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm };
+  const wd = typeof wdCharger === "function" && m.points.some(p => p.bloc === "sqcdp-D") ? await wdCharger() : [];
+  const ctx = { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd };
   const head = `<div class="meet-head"><div><h2>${esc(m.nom)}</h2><div class="meta"><span>${esc(m.frequence)}</span><span>${m.dureeMin} min</span><span>Strate T${t.strate} : ${esc(t.nom)}</span></div><div class="meta"><span>Participants : ${esc(m.participants)}</span></div></div>
    <div class="row">${run ? `<div class="timer num ${el > m.dureeMin * 60 ? "over" : ""}" id="timer">${mmss(el)}</div><span class="muted small">/ ${m.dureeMin}:00</span><button class="btn" data-act="next" type="button">Point suivant</button><button class="btn primary" data-act="close-meet" type="button">Clore la rencontre</button>` : `<button class="btn primary" data-act="start-meet" type="button">Démarrer la rencontre</button>`}</div></div>`;
   const items = m.points.map((p, i) => { const cls = run ? (i < run.idx ? "done" : i === run.idx ? "current" : "") : "";
@@ -3714,7 +3771,7 @@ async function raEdit(id, code) {
     catch (err) { formErr("re-msg", err.message); } });
 }
 const mmss = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm }) {
+function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd }) {
   if (typeof AC_BLOCS !== "undefined" && AC_BLOCS.includes(b)) return acBloc(b, ac);
   if (b === "postmortems") return typeof pmBloc === "function" ? pmBloc(pm) : "";
   const depts = t.strate === 1 ? [t.dept] : t.strate === 2 ? t.depts : REF.departements.map(d => d.code);
@@ -3726,7 +3783,7 @@ function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm }) {
     const plan = L === "D" && t.strate === 1 ? `<div style="margin-bottom:10px">${bloc("plan", { m, t, ecarts, actions, sujets, kpi, ractions })}</div>` : "";
     return plan + (ks.length ? kpiTiles(ks, depts.length > 1) : `<div class="muted small">Aucun KPI ${L} défini pour cette équipe.</div>`)
       + `<div class="row between" style="margin:10px 0 8px"><span class="muted small">${l.length ? l.length + " écart(s) " + L + " à traiter à ce niveau, les plus graves d'abord." : "Aucun écart " + L + " à traiter à ce niveau."}</span><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" data-cat="${L}" type="button">+ Documenter un écart ${L}</button></div>`
-      + l.map(e => ecartCard(e, true)).join("") + ractPoint(L, m, ractions, ecarts); }
+      + l.map(e => ecartCard(e, true)).join("") + (L === "D" && wd && typeof wdHtml === "function" ? wdHtml(wd.filter(d => depts.includes(d.dept))) : "") + ractPoint(L, m, ractions, ecarts); }
   if (b === "securite") { const l = scope.filter(e => e.cat === "S" && e.statut !== "Ferme"); const jsa = kpi.filter(k => depts.includes(k.dept) && k.nom === "Jours sans accident");
     return (typeof slotCroix === "function" ? `<div style="margin-bottom:10px">${slotCroix(depts, null, true)}</div>` : "") + `<div class="row" style="margin-bottom:8px">${jsa.map(k => `<span class="pill ${kpiState(k) === "ok" ? "ok" : "warn"}">${esc(deptNom(k.dept))} : ${nf(last(k), 0)} jours sans accident</span>`).join(" ")}</div>` + ((sk => sk.length ? `<div style="margin-bottom:10px">${kpiTiles(sk, depts.length > 1)}</div>` : "")(kpi.filter(k => depts.includes(k.dept) && k.cat === "S" && k.nom !== "Jours sans accident")))
       + (t.strate <= 2 ? `<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" data-cat="S" type="button">+ Documenter un écart S</button></div>` : "")
@@ -3748,7 +3805,8 @@ function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm }) {
 /* ---------- Pièces communes ---------- */
 const last = k => (k.valeurs.at(-1) || {}).valeur;
 const unit = k => k.unite === "%" ? " %" : k.unite === "h" ? " h" : k.unite === "j" ? " j" : "";
-const kpiState = k => { const v = last(k); if (v == null || k.cible == null) return ""; return (k.sens === "+" ? v >= k.cible : v <= k.cible) ? "ok" : "bad"; };
+const cibleTxt = k => k.sens === "=" ? "À suivre, sans cible" : `Cible ${k.sens === "+" ? "≥" : "≤"} ${nf(k.cible)}${unit(k)}`;
+const kpiState = k => { const v = last(k); if (v == null || k.cible == null || k.sens === "=") return ""; return (k.sens === "+" ? v >= k.cible : v <= k.cible) ? "ok" : "bad"; };
 function spark(vals, st) { const arr = vals.map(v => v.valeur).filter(v => v != null); if (arr.length < 2) return ""; const w = 84, h = 28, mn = Math.min(...arr), mx = Math.max(...arr), r = mx - mn || 1;
   const pts = arr.map((v, i) => [(i / (arr.length - 1)) * (w - 4) + 2, h - 3 - ((v - mn) / r) * (h - 6)]); const line = pts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ");
   const col = st === "bad" ? "var(--bad)" : st === "ok" ? "var(--ok)" : "var(--accent)"; const l = pts.at(-1);
@@ -3756,12 +3814,12 @@ function spark(vals, st) { const arr = vals.map(v => v.valeur).filter(v => v != 
 const kpiManuelCourant = k => (k.saisies || []).some(x => x.date > isoPlus(-7) && x.date <= isoToday());
 function kpiOrigine(k) { if (kpiManuelCourant(k)) return "saisie manuelle"; if (k.calcule) return "calculé (" + k.source + ")"; return (k.saisies || []).length ? "saisie à faire" : k.source + " (démo)"; }
 function kpiTile(k) { const st = kpiState(k);
-  return `<div class="kpi kpi-click ${st}" data-act="kpi" data-code="${esc(k.code)}" role="button" tabindex="0" title="Cliquer pour saisir une valeur"><div class="k-l"><span class="sq">${k.cat}</span>${esc(k.nom)}</div><div class="row between" style="align-items:flex-end"><div class="k-v num">${nf(last(k))}${unit(k)}</div>${spark(k.valeurs, st)}</div><div class="k-c">Cible ${k.sens === "+" ? "≥" : "≤"} ${nf(k.cible)}${unit(k)} · ${esc(kpiOrigine(k))}</div></div>`; }
+  return `<div class="kpi kpi-click ${st}" data-act="kpi" data-code="${esc(k.code)}" role="button" tabindex="0" title="Cliquer pour saisir une valeur"><div class="k-l"><span class="sq">${k.cat}</span>${esc(k.nom)}</div><div class="row between" style="align-items:flex-end"><div class="k-v num">${nf(last(k))}${unit(k)}</div>${spark(k.valeurs, st)}</div><div class="k-c">${cibleTxt(k)} · ${esc(kpiOrigine(k))}</div></div>`; }
 async function openKpi(code) {
   const k = (await Api.kpi("")).find(x => x.code === code); if (!k) return;
   const st = kpiState(k);
   modal(`<div class="row between"><h2>${esc(k.nom)}</h2><span class="pill lvl">${esc(deptNom(k.dept))}</span></div>
-  <div class="row between" style="align-items:flex-end;margin-bottom:10px"><div><div class="k-v num" style="font-family:var(--display);font-size:2.4rem;font-weight:600">${nf(last(k))}${unit(k)}</div><div class="small muted">Cible ${k.sens === "+" ? "≥" : "≤"} ${nf(k.cible)}${unit(k)} · ${esc(kpiOrigine(k))}</div></div>${spark(k.valeurs, st).replace('width="84" height="28"', 'width="220" height="56"')}</div>
+  <div class="row between" style="align-items:flex-end;margin-bottom:10px"><div><div class="k-v num" style="font-family:var(--display);font-size:2.4rem;font-weight:600">${nf(last(k))}${unit(k)}</div><div class="small muted">${cibleTxt(k)} · ${esc(kpiOrigine(k))}</div></div>${spark(k.valeurs, st).replace('width="84" height="28"', 'width="220" height="56"')}</div>
   ${k.calcule ? `<div class="notice info" style="margin-bottom:10px">Ce KPI est calculé à partir des écarts. Une valeur saisie remplace le calcul pour sa semaine; effacez-la pour revenir au calcul.</div>` : ""}
   <form id="f-kpi" class="form"><label for="k-date">Date de la valeur<input id="k-date" type="date" value="${isoToday()}" max="${isoToday()}"></label>
   <label for="k-val">Valeur${k.unite ? " (" + esc(k.unite) + ")" : ""}<input id="k-val" type="number" step="any"></label>
@@ -3893,7 +3951,7 @@ async function vTableaux() {
 /* ---------- Administration ---------- */
 async function vAdmin() {
   if (!ME.admin) return `<div class="error">Réservé à l'administrateur du DMS.</div>`;
-  const [ref, kpi] = await Promise.all([Api.referentiels(), Api.kpi("")]); REF = ref; const b = ref.bareme;
+  const [ref, kpi] = await Promise.all([Api.referentiels(), (Api.kpiBanque ? Api.kpiBanque("") : Api.kpi(""))]); REF = ref; const b = ref.bareme;
   const fic = typeof carteFichiers === "function" ? await carteFichiers() : "";
   return `<h2>Administration</h2>
   ${Api.rencontresAdmin ? `<div class="card" style="margin-top:12px"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h3>Structure : rencontres et équipes</h3><p class="small muted" style="margin:2px 0 0">Modifier les points des rencontres, leur ordre, leur durée et leurs liens (Wrike, Power BI), créer une rencontre ou une équipe, changer l'escalade.</p></div><a class="btn primary" href="#structure">Modifier la structure</a></div></div>` : ""}
@@ -3913,7 +3971,7 @@ async function vAdmin() {
    <label class="check" for="np-admin"><input type="checkbox" id="np-admin">Administrateur du DMS</label><div class="full row" style="justify-content:flex-end"><button class="btn primary" type="submit">Ajouter la personne</button></div></form></div>` : ""}
   ${Api.purgerDemo ? `<div class="card" style="margin-top:14px"><h3>Données de démonstration</h3><p class="small muted">À faire une fois, juste avant le pilote : retire les écarts, sujets et comptes rendus fictifs.</p><button class="btn" type="button" data-act="purge">Retirer les données de démonstration</button></div>` : ""}
   ${Api.journal ? `<div class="card" style="margin-top:14px"><div class="row between"><div><h3>Journal des modifications</h3><p class="small muted" style="margin:2px 0 0">Toutes les modifications : qui, quand, avant et après, avec filtres et recherche.</p></div><a class="btn" href="#journal">Ouvrir le journal</a></div></div>` : ""}
-  <div class="card" style="margin-top:14px"><h3>Cibles des KPI</h3><p class="small muted">À valider par les VP.</p><div class="scroll"><table class="t"><thead><tr><th>Département</th><th></th><th>KPI</th><th>Source</th><th>Sens</th><th>Cible</th></tr></thead><tbody>${kpi.map(k => `<tr><td>${esc(deptNom(k.dept))}</td><td><span class="sq">${k.cat}</span></td><td>${esc(k.nom)}</td><td>${esc(k.source)}</td><td>${k.sens === "+" ? "Plus haut = mieux" : "Plus bas = mieux"}</td><td><input type="number" step="any" value="${k.cible}" data-act="cible" data-code="${k.code}" aria-label="Cible de ${esc(k.nom)}" style="width:90px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--surface)">${unit(k)}</td></tr>`).join("")}</tbody></table></div></div>`;
+  <div class="card" style="margin-top:14px"><h3>Banque de KPI et cibles</h3><p class="small muted">Un KPI décoché passe en réserve : il quitte les rencontres et l'accueil, mais garde son historique. Recochez-le quand le sujet revient. Cibles à valider par les VP.</p><div class="scroll"><table class="t"><thead><tr><th>Affiché</th><th>Département</th><th></th><th>KPI</th><th>Source</th><th>Sens</th><th>Cible</th></tr></thead><tbody>${kpi.map(k => `<tr class="${k.actif === false ? "muted" : ""}"><td>${Api.majKpiActif ? `<input type="checkbox" data-act="kpi-actif" data-code="${esc(k.code)}" ${k.actif === false ? "" : "checked"} aria-label="Afficher ${esc(k.nom)}">` : "oui"}</td><td>${esc(deptNom(k.dept))}</td><td><span class="sq">${k.cat}</span></td><td>${esc(k.nom)}</td><td>${esc(k.source)}</td><td>${k.sens === "+" ? "Plus haut = mieux" : k.sens === "=" ? "À suivre" : "Plus bas = mieux"}</td><td><input type="number" step="any" value="${k.cible}" data-act="cible" data-code="${k.code}" aria-label="Cible de ${esc(k.nom)}" style="width:90px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--surface)">${unit(k)}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
 /* ---------- Fenêtres ---------- */
@@ -4110,6 +4168,7 @@ document.addEventListener("change", async ev => {
   try {
     if (el.dataset.act === "act-statut") { await Api.majAction(el.dataset.id, { statut: el.value }); render(); return; }
     if (el.dataset.act === "type-actif") { await Api.majType(el.dataset.id, { actif: el.checked }); REF = await Api.referentiels(); if (typeof acRefCauses === "function") await acRefCauses(); return; }
+    if (el.dataset.act === "kpi-actif") { await Api.majKpiActif(el.dataset.code, el.checked); render(); return; }
     if (el.dataset.act === "cible") { await Api.majCible(el.dataset.code, { cible: Number(el.value) }); return; }
     if (id === "demo-user") { Api.setDemoUser(Number(el.value)); ui.meeting = null; ui.run = null; await boot(); return; }
     const fe = { "fe-dept": "dept", "fe-statut": "statut", "fe-strate": "strate", "fe-cat": "cat" }; if (fe[id]) { ui.fE[fe[id]] = el.value; render(); return; }
