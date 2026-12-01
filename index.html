@@ -276,7 +276,7 @@ footer{max-width:1360px;margin:0 auto;padding:0 20px 30px;color:var(--muted);fon
 .nt-item{all:unset;cursor:pointer;flex:1;display:grid;gap:1px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .nt-item:hover{border-color:var(--accent)}.nt-item:focus-visible{outline:3px solid #7fb2f0}
 .nt-t{font-weight:600}
-.ton-action{border:2px solid var(--accent);border-radius:10px;padding:10px 12px;margin:0 0 12px;background:#f1f6fd}
+.ton-action{border:2px solid var(--accent);border-radius:10px;padding:10px 12px;margin:0 0 12px;background:var(--accent-soft)}
 .ton-action h3{margin:0 0 6px}
 .ta-form{grid-template-columns:1fr 1fr;padding:8px 0;border-top:1px solid var(--line)}
 .ta-form:first-of-type{border-top:0}
@@ -552,6 +552,17 @@ header.top .theme-btn:hover{border-color:#7fb2f0}
 .lec.pm[data-st="a_faire"]{border-left-color:var(--line)}
 .lec.pm[data-st="en_cours"]{border-left-color:var(--warn)}
 
+/* Mode nuit : éléments restés clairs (v0.18.1) */
+:root[data-theme="dark"] .btn.primary{background:#2f6fc4;border-color:#2f6fc4;color:#fff}
+:root[data-theme="dark"] .pj-del{background:var(--surface);color:var(--ink)}
+:root[data-theme="dark"] .fil-l li[data-g="Escalade"] .fil-i{background:#3a300a;color:#f2d56b;border-color:#8a7400}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .btn.primary{background:#2f6fc4;border-color:#2f6fc4;color:#fff}
+  :root:not([data-theme="light"]) .pj-del{background:var(--surface);color:var(--ink)}
+  :root:not([data-theme="light"]) .fil-l li[data-g="Escalade"] .fil-i{background:#3a300a;color:#f2d56b;border-color:#8a7400}
+}
+.ced-cadre{aspect-ratio:auto;height:70vh;min-height:480px;background:var(--surface)}
+
 </style>
 </head>
 <body>
@@ -577,7 +588,7 @@ window.DMS_CONFIG = {
   supabaseUrl: "https://dagrypfvgkkgmeupbvar.supabase.co",
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   apiBase: "/api",
-  version: "0.18.0", dateVersion: "30 novembre 2026"
+  version: "0.19.0", dateVersion: "1er décembre 2026"
 };
 
 </script>
@@ -1071,6 +1082,9 @@ function demoApi() {
     creerSujet: d => { if (!(d.titre || "").trim()) return fail("Le sujet est obligatoire."); const s = { id: ++S.seq.s, rencontre: d.rencontre, titre: d.titre.trim(), responsable: d.responsable, statut: d.statut, prochaineRevue: d.prochaineRevue, notes: d.note ? [{ date: today(), texte: d.note }] : [] }; S.sujets.push(s); save(); return wait(s); },
     majSujet: (id, d) => { const s = S.sujets.find(x => x.id === Number(id)); if (!s) return fail("Sujet introuvable"); Object.assign(s, { titre: d.titre || s.titre, responsable: d.responsable || s.responsable, statut: d.statut || s.statut, prochaineRevue: d.prochaineRevue || s.prochaineRevue }); if (d.note) s.notes.push({ date: today(), texte: d.note }); save(); return wait(s); },
     kpi: dept => wait(KPIDEF.filter(k => !dept || k.dept === dept).map(kpiOut)),
+    cedules: () => wait(Object.entries(S.cedules || {}).map(([dept, c]) => Object.assign({ dept }, c))),
+    majCedule: (dept, nom, url) => { if (!(pers(userId) || {}).admin) return fail("Réservé à l'administrateur."); S.cedules = S.cedules || {}; if (!String(url || "").trim()) delete S.cedules[dept];
+      else { if (!/^https?:\/\//i.test(String(url).trim())) return fail("Le lien doit commencer par http:// ou https://."); S.cedules[dept] = { nom: String(nom || "").trim() || "Cédule", url: String(url).trim() }; } save(); return wait(dept); },
     majCible: (code, d) => { if (!(code in S.cibles)) return fail("KPI introuvable"); S.cibles[code] = Number(d.cible); save(); return wait({ ok: true }); },
     saisirKpi: (code, d) => { if (!(code in S.cibles)) return fail("KPI introuvable"); if (!d.date || d.date > today()) return fail("La date ne peut pas être dans le futur.");
       S.saisies = S.saisies || {}; const l = (S.saisies[code] = (S.saisies[code] || []).filter(x => x.date !== d.date));
@@ -1532,6 +1546,8 @@ function supabaseApi(cfg) {
     creerSujet: d => rpc("creer_sujet", { p: d }),
     majSujet: (id, d) => rpc("maj_sujet", { p_id: Number(id), p: d }),
     kpi: async dept => (await rpc("kpi_liste", { p_dept: dept || null }) || []).filter(k => k.actif !== false),
+    cedules: () => rpc("cedules"),
+    majCedule: (dept, nom, url) => rpc("maj_cedule", { p_dept: dept, p_nom: nom || "", p_url: url || "" }),
     kpiBanque: async dept => (await rpc("kpi_liste", { p_dept: dept || null })) || [],
     majKpiActif: (code, actif) => rpc("maj_kpi_actif", { p_code: code, p_actif: !!actif }),
     wrikeSuivis: () => rpc("wrike_suivis"),
@@ -3459,6 +3475,7 @@ async function vStructure() {
         <td><button class="btn small" type="button" data-act="st-e-edit" data-code="${esc(t.code)}">Modifier</button></td></tr>`).join("")}
       </tbody></table></div>
       <p class="small muted">Les membres d'une équipe se choisissent dans Administration > Personnes.</p></div>
+    ${await cedSection()}
     ${await wsSection()}
     <div class="card" style="margin-top:14px"><h3>Questions des tournées gemba</h3><p class="small" style="margin:4px 0 8px">Les grilles et leurs questions se modifient dans l'onglet Gemba, carte « Grilles de vérification ».</p><a class="btn small" href="#gemba">Aller aux grilles gemba</a></div>`;
 }
@@ -3532,6 +3549,35 @@ async function stEquipeForm(code) {
   });
 }
 
+/* ---------- Cédules des départements (page intégrée, comme Power BI) ---------- */
+let CED = [];
+async function cedCharger() { if (!Api.cedules) return []; try { CED = await Api.cedules(); } catch (e) { CED = []; } return CED; }
+const cedBloquee = url => location.protocol === "https:" && /^http:/i.test(url);
+function cedHtml(l) {
+  if (!l || !l.length) return "";
+  return l.map(c => `<div class="ced" style="margin:10px 0"><div class="row between" style="gap:8px;flex-wrap:wrap"><span><strong>${esc(c.nom)}</strong> <span class="small muted">· ${esc(deptNom(c.dept))}</span></span>
+    <span class="row" style="gap:6px">${cedBloquee(c.url) ? "" : `<button class="btn small primary" type="button" data-act="st-ced" data-dept="${esc(c.dept)}">Afficher la cédule ici</button>`}<a class="btn small" href="${esc(c.url)}" target="_blank" rel="noopener">Ouvrir dans un nouvel onglet</a></span></div>
+    ${cedBloquee(c.url) ? `<div class="small muted" style="margin-top:6px">Cette cédule est sur le réseau interne (http) : le navigateur refuse de l'afficher dans le portail en ligne. Elle s'ouvre dans un nouvel onglet, au bureau. Une fois le DMS installé sur le serveur d'EBI, elle s'affichera ici.</div>` : ""}
+    <div class="ced-zone" data-dept="${esc(c.dept)}"></div></div>`).join("");
+}
+function cedAfficher(dept, bouton) {
+  const c = CED.find(x => x.dept === dept), z = document.querySelector(`.ced-zone[data-dept="${dept}"]`); if (!c || !z) return;
+  if (z.innerHTML) { z.innerHTML = ""; bouton.textContent = "Afficher la cédule ici"; return; }
+  z.innerHTML = `<div class="pbi-cadre ced-cadre"><iframe title="${esc(c.nom)}" src="${esc(c.url)}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+    <div class="small muted" style="margin-top:4px">Page vide ou refusée ? La cédule n'accepte peut-être pas d'être affichée dans une autre page, ou vous n'êtes pas sur le réseau d'EBI : utilisez « Ouvrir dans un nouvel onglet ».</div>`;
+  bouton.textContent = "Masquer la cédule";
+}
+async function cedSection() {
+  if (!Api.cedules) return "";
+  await cedCharger();
+  const inp = "border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface)";
+  return `<div class="card" style="margin-top:14px"><h3>Cédules des départements</h3>
+   <p class="small" style="margin:4px 0 8px">La cédule s'affiche au point Délais des rencontres du département. Collez le lien de la page de la cédule (application interne, lien d'intégration SharePoint ou Excel en ligne). Videz le lien pour la retirer.</p>
+   <div class="scroll"><table class="t"><thead><tr><th>Département</th><th>Nom affiché</th><th>Lien de la cédule</th><th></th></tr></thead><tbody>
+   ${REF.departements.map(d => { const c = CED.find(x => x.dept === d.code) || {}; return `<tr><td>${esc(d.nom)}</td><td><input id="ced-n-${d.code}" maxlength="80" value="${esc(c.nom || "")}" placeholder="Ex. Cédule ${esc(d.nom)}" aria-label="Nom de la cédule ${esc(d.nom)}" style="${inp};width:100%"></td><td><input id="ced-u-${d.code}" maxlength="500" value="${esc(c.url || "")}" placeholder="https://… ou http://electrosrv11/…" aria-label="Lien de la cédule ${esc(d.nom)}" style="${inp};width:100%;min-width:220px"></td><td><button class="btn small" type="button" data-act="st-ced-maj" data-dept="${d.code}">Enregistrer</button></td></tr>`; }).join("")}
+   </tbody></table></div><div id="ced-msg"></div></div>`;
+}
+
 /* ---------- Étapes Wrike déplacées (proposées à l'équipe du département) ---------- */
 let WD = [], WS = [];
 async function wdCharger() { if (!Api.wrikeDeplacements) return []; try { WD = await Api.wrikeDeplacements(false); } catch (e) { WD = []; } return WD; }
@@ -3575,6 +3621,8 @@ document.addEventListener("click", async ev => {
   const act = a.dataset.act;
   try {
     if (act === "st-wrike") await wrikeCharger(a);
+    else if (act === "st-ced") cedAfficher(a.dataset.dept, a);
+    else if (act === "st-ced-maj") { const d = a.dataset.dept; try { await Api.majCedule(d, $("#ced-n-" + d).value, $("#ced-u-" + d).value); await cedCharger(); a.textContent = "Enregistré ✓"; $("#ced-msg").innerHTML = ""; } catch (err) { formErr("ced-msg", err.message); } }
     else if (act === "st-wd") wdModal(a.dataset.id);
     else if (act === "st-wd-ecart") await wdTraiter(a.dataset.id, "ecart");
     else if (act === "st-wd-ignorer") await wdTraiter(a.dataset.id, "ignorer");
@@ -3723,8 +3771,9 @@ async function vRencontres() {
   const el = run ? Math.floor((Date.now() - run.start) / 1000) : 0;
   const ac = typeof acCharger === "function" && m.points.some(p => AC_BLOCS.includes(p.bloc)) ? await acCharger() : null;
   const pm = Api.postmortems && m.points.some(p => p.bloc === "postmortems") ? await Api.postmortems() : null;
-  const wd = typeof wdCharger === "function" && m.points.some(p => p.bloc === "sqcdp-D") ? await wdCharger() : [];
-  const ctx = { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd };
+  const aD = m.points.some(p => p.bloc === "sqcdp-D");
+  const [wd, ced] = await Promise.all([typeof wdCharger === "function" && aD ? wdCharger() : [], typeof cedCharger === "function" && aD ? cedCharger() : []]);
+  const ctx = { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd, ced };
   const head = `<div class="meet-head"><div><h2>${esc(m.nom)}</h2><div class="meta"><span>${esc(m.frequence)}</span><span>${m.dureeMin} min</span><span>Strate T${t.strate} : ${esc(t.nom)}</span></div><div class="meta"><span>Participants : ${esc(m.participants)}</span></div></div>
    <div class="row">${run ? `<div class="timer num ${el > m.dureeMin * 60 ? "over" : ""}" id="timer">${mmss(el)}</div><span class="muted small">/ ${m.dureeMin}:00</span><button class="btn" data-act="next" type="button">Point suivant</button><button class="btn primary" data-act="close-meet" type="button">Clore la rencontre</button>` : `<button class="btn primary" data-act="start-meet" type="button">Démarrer la rencontre</button>`}</div></div>`;
   const items = m.points.map((p, i) => { const cls = run ? (i < run.idx ? "done" : i === run.idx ? "current" : "") : "";
@@ -3771,7 +3820,7 @@ async function raEdit(id, code) {
     catch (err) { formErr("re-msg", err.message); } });
 }
 const mmss = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd }) {
+function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd, ced }) {
   if (typeof AC_BLOCS !== "undefined" && AC_BLOCS.includes(b)) return acBloc(b, ac);
   if (b === "postmortems") return typeof pmBloc === "function" ? pmBloc(pm) : "";
   const depts = t.strate === 1 ? [t.dept] : t.strate === 2 ? t.depts : REF.departements.map(d => d.code);
@@ -3781,7 +3830,8 @@ function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd }) {
     const ks = kpi.filter(k => depts.includes(k.dept) && k.cat === L);
     const l = ecarts.filter(e => e.cat === L && e.equipeCourante === t.code && e.statut === "Ouvert").sort((a, c) => sev(c) - sev(a));
     const plan = L === "D" && t.strate === 1 ? `<div style="margin-bottom:10px">${bloc("plan", { m, t, ecarts, actions, sujets, kpi, ractions })}</div>` : "";
-    return plan + (ks.length ? kpiTiles(ks, depts.length > 1) : `<div class="muted small">Aucun KPI ${L} défini pour cette équipe.</div>`)
+    const cedH = L === "D" && ced && typeof cedHtml === "function" ? cedHtml(ced.filter(c => depts.includes(c.dept))) : "";
+    return plan + cedH + (ks.length ? kpiTiles(ks, depts.length > 1) : `<div class="muted small">Aucun KPI ${L} défini pour cette équipe.</div>`)
       + `<div class="row between" style="margin:10px 0 8px"><span class="muted small">${l.length ? l.length + " écart(s) " + L + " à traiter à ce niveau, les plus graves d'abord." : "Aucun écart " + L + " à traiter à ce niveau."}</span><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" data-cat="${L}" type="button">+ Documenter un écart ${L}</button></div>`
       + l.map(e => ecartCard(e, true)).join("") + (L === "D" && wd && typeof wdHtml === "function" ? wdHtml(wd.filter(d => depts.includes(d.dept))) : "") + ractPoint(L, m, ractions, ecarts); }
   if (b === "securite") { const l = scope.filter(e => e.cat === "S" && e.statut !== "Ferme"); const jsa = kpi.filter(k => depts.includes(k.dept) && k.nom === "Jours sans accident");
