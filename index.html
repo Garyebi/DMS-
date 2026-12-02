@@ -588,7 +588,7 @@ window.DMS_CONFIG = {
   supabaseUrl: "https://dagrypfvgkkgmeupbvar.supabase.co",
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   apiBase: "/api",
-  version: "0.20.0", dateVersion: "2 décembre 2026"
+  version: "0.21.0", dateVersion: "2 décembre 2026"
 };
 
 </script>
@@ -888,7 +888,8 @@ function demoApi() {
     return Object.assign({}, e, { no: no(e.id), cat: t.cat, type: t.nom, titre: t.nom + " · " + e.poste, strateCourante: eq(e.equipeCourante).strate, ageJours: days(e.dateEcart, e.dateReglement || today()), nbActions: acts.length, nbActionsOuvertes: acts.filter(a => a.statut !== "Fait" && a.statut !== "Annule").length,
       etiquettes: e.etiquettes || [], nbPieces: (S.pieces || []).filter(x => x.ecartId === e.id).length, archive: !!e.archiveManuel || (e.statut === "Ferme" && !!e.dateReglement && days(e.dateReglement, today()) > aj),
       causeTypeId: e.causeTypeId || null, causeType: e.causeTypeId ? ((AC().causes.find(c => c.id === e.causeTypeId) || {}).nom || null) : null, recidiveDe: e.recidiveDe || null,
-      nbRecidives: S.ecarts.filter(x => x.recidiveDe === e.id).length, procedureDeployeeLe: e.procedureDeployeeLe || null, nbCommentaires: AC().commentaires.filter(c => c.ecartId === e.id).length });
+      nbRecidives: S.ecarts.filter(x => x.recidiveDe === e.id).length, procedureDeployeeLe: e.procedureDeployeeLe || null, nbCommentaires: AC().commentaires.filter(c => c.ecartId === e.id).length,
+      nbTransferts: (e.mouvements || []).filter(m => m.genre === "Transfert").length, mien: e.saisiParId === userId });
   }
   function vAction(a) { const e = S.ecarts.find(x => x.id === a.ecartId); return Object.assign({}, a, { responsableId: (persNom(a.responsable) || {}).id || null, noEcart: e ? no(e.id) : null, dept: e ? e.dept : null, enRetard: (a.statut === "AFaire" || a.statut === "EnCours") && a.echeance < today() }); }
 
@@ -926,6 +927,7 @@ function demoApi() {
       if (f.statut === "actifs") l = l.filter(e => e.statut !== "Ferme"); else if (f.statut) l = l.filter(e => e.statut === f.statut);
       if (f.strate) l = l.filter(e => String(e.strateCourante) === String(f.strate));
       if (f.equipe) l = l.filter(e => e.equipeCourante === f.equipe);
+      if (f.mien) l = l.filter(e => e.mien);
       if (f.cat) l = l.filter(e => e.cat === f.cat);
       if (f.q) { const q = f.q.toLowerCase(); l = l.filter(e => (e.no + " " + e.titre + " " + e.description + " " + (e.noFab || "")).toLowerCase().includes(q)); }
       if (f.depuis) l = l.filter(e => e.dateEcart >= f.depuis);
@@ -941,7 +943,7 @@ function demoApi() {
         need((d.description || "").length <= 140, "Description : 140 caractères maximum.");
         const min = Number(d.minutes) || 0, cout = Number(d.cout) || 0;
         need((t.cat === "S" && S.bareme.securiteToujours) || min >= S.bareme.minutesMin || cout >= S.bareme.coutMin, `Sous le barème (${S.bareme.minutesMin} min ou ${S.bareme.coutMin} $) : à régler sur place, sans fiche.`);
-        const e = { id: ++S.seq.e, dateEcart: d.dateEcart || today(), equipeOrigine: d.equipeOrigine, equipeCourante: d.equipeOrigine, dept: eq(d.equipeOrigine).dept, typeId: t.id, poste: d.poste.trim(), noFab: d.noFab || null, minutes: min, cout, description: d.description.trim(), statut: "Ouvert", cause: null, causeDetail: null, solution: null, strateReglement: null, dateReglement: null, procedureModifiee: false, procedureNom: null, dateRetourLu: null, collaborateurs: [], mouvements: [{ date: today(), genre: "Creation", texte: "Documenté par " + eq(d.equipeOrigine).nom, par: pers(userId).nom }] };
+        const e = { id: ++S.seq.e, saisiParId: userId, dateEcart: d.dateEcart || today(), equipeOrigine: d.equipeOrigine, equipeCourante: d.equipeOrigine, dept: eq(d.equipeOrigine).dept, typeId: t.id, poste: d.poste.trim(), noFab: d.noFab || null, minutes: min, cout, description: d.description.trim(), statut: "Ouvert", cause: null, causeDetail: null, solution: null, strateReglement: null, dateReglement: null, procedureModifiee: false, procedureNom: null, dateRetourLu: null, collaborateurs: [], mouvements: [{ date: today(), genre: "Creation", texte: "Documenté par " + eq(d.equipeOrigine).nom, par: pers(userId).nom }] };
         S.ecarts.push(e); save(); return wait(vEcart(e)); } catch (err) { return fail(err.message); } },
     escalader: (id, d) => { try {
         const e = S.ecarts.find(x => x.id === Number(id)); need(e && e.statut === "Ouvert", "Seul un écart ouvert s'escalade.");
@@ -951,6 +953,7 @@ function demoApi() {
         save(); return wait(vEcart(e)); } catch (err) { return fail(err.message); } },
     transfererEcart: (id, vers, texte) => { try {
         const e = S.ecarts.find(x => x.id === Number(id)); need(e && e.statut === "Ouvert", "Seul un écart ouvert se transfère.");
+        need(!e.mouvements.some(m => m.genre === "Transfert"), "Cet écart a déjà été transféré une fois. Pour éviter le ping-pong, escaladez-le au niveau supérieur, qui tranchera.");
         const from = eq(e.equipeCourante), to = eq(vers); need(to && to.actif !== false, "Équipe de destination introuvable."); need(to.code !== from.code, "L'écart est déjà dans cette équipe.");
         need(to.strate === from.strate, "Le transfert se fait vers une équipe du même niveau. Pour monter d'un niveau, escaladez."); need((texte || "").trim(), "Indiquez ce que l'autre équipe doit faire.");
         e.equipeCourante = to.code; if (to.dept) e.dept = to.dept; e.mouvements.push({ date: today(), genre: "Transfert", texte: `Transféré de ${from.nom} vers ${to.nom} : ${texte.trim()}`, par: pers(userId).nom });
@@ -1464,7 +1467,7 @@ function supabaseApi(cfg) {
   const ok = ({ data, error }) => { if (error) throw new Error(error.message || "Erreur Supabase"); return data; };
   const rpc = async (fn, args) => ok(await sb.rpc(fn, args || {}));
   const mapE = r => ({ id: r.id, no: r.no, dateEcart: r.date_ecart, equipeOrigine: r.equipe_origine, equipeCourante: r.equipe_courante, strateCourante: r.strate_courante, dept: r.dept, cat: r.cat, typeId: r.type_id, type: r.type, titre: r.titre, poste: r.poste, noFab: r.no_fab, minutes: r.minutes, cout: Number(r.cout) || 0, description: r.description, statut: r.statut, cause: r.cause, causeDetail: r.cause_detail, solution: r.solution, strateReglement: r.strate_reglement, dateReglement: r.date_reglement, procedureModifiee: r.procedure_modifiee, procedureNom: r.procedure_nom, dateRetourLu: r.date_retour_lu, ageJours: r.age_jours, nbActions: r.nb_actions, nbActionsOuvertes: r.nb_actions_ouvertes, collaborateurs: r.collaborateurs || [], etiquettes: r.etiquettes || [], nbPieces: r.nb_pieces || 0, archive: !!r.archive,
-    causeTypeId: r.cause_type_id || null, causeType: r.cause_type || null, recidiveDe: r.recidive_de || null, nbRecidives: r.nb_recidives || 0, procedureDeployeeLe: r.procedure_deployee_le || null, nbCommentaires: r.nb_commentaires || 0 });
+    causeTypeId: r.cause_type_id || null, causeType: r.cause_type || null, recidiveDe: r.recidive_de || null, nbRecidives: r.nb_recidives || 0, procedureDeployeeLe: r.procedure_deployee_le || null, nbCommentaires: r.nb_commentaires || 0, nbTransferts: r.nb_transferts || 0, mien: !!r.mien });
   const mapA = r => ({ id: r.id, ecartId: r.ecart_id, sujetId: r.sujet_id, horizon: r.horizon, texte: r.texte, responsable: r.responsable, responsableId: r.responsable_id, resultat: r.resultat, echeance: r.echeance, statut: r.statut, noEcart: r.no_ecart, dept: r.dept, enRetard: r.en_retard });
   const mapS = r => ({ id: r.id, rencontre: r.rencontre, titre: r.titre, responsable: r.responsable, statut: r.statut, prochaineRevue: r.prochaine_revue, notes: r.notes || [] });
   const mapT = r => ({ id: r.id, rencontre: r.rencontre, debut: r.debut, dureeMin: r.duree_min, decisions: r.decisions, animeePar: r.animee_par });
@@ -1491,6 +1494,7 @@ function supabaseApi(cfg) {
       if (f.statut === "actifs") q = q.neq("statut", "Ferme"); else if (f.statut) q = q.eq("statut", f.statut);
       if (f.strate) q = q.eq("strate_courante", Number(f.strate));
       if (f.equipe) q = q.eq("equipe_courante", f.equipe);
+      if (f.mien) q = q.eq("mien", true);
       if (f.cat) q = q.eq("cat", f.cat);
       if (f.depuis) q = q.gte("date_ecart", f.depuis);
       if (f.vue === "registre") q = q.eq("archive", false); else if (f.vue === "archives") q = q.eq("archive", true);
@@ -3905,7 +3909,7 @@ function ecartCard(e, withActs) { const t = eq(e.equipeCourante);
   return `<div class="ecart sev${sev(e)}"><div class="stripe"></div><div class="body"><div class="row" style="gap:8px"><span class="sq">${e.cat}</span><span class="title">${esc(e.titre)}</span>${e.equipeCourante !== e.equipeOrigine ? `<span class="pill lvl">Escaladé depuis ${esc(eq(e.equipeOrigine).nom)}</span>` : ""}</div>
   <div class="meta"><span>${e.no}</span><span>${fmtD(e.dateEcart)} (${e.ageJours} j)</span><span class="num">${e.minutes} min perdues</span>${e.cout ? `<span class="num">${e.cout.toLocaleString("fr-CA")} $</span>` : ""}<span>${esc(deptNom(e.dept))}</span>${e.nbActionsOuvertes ? `<span>${e.nbActionsOuvertes} action(s) ouverte(s)</span>` : ""}${e.recidiveDe ? `<span class="pill bad">Récidive</span>` : ""}${e.nbRecidives ? `<span class="pill bad">${e.nbRecidives} récidive(s)</span>` : ""}${e.nbCommentaires ? `<span>💬 ${e.nbCommentaires}</span>` : ""}</div>
   <div class="small" style="margin-top:3px">${esc(e.description)}</div></div>
-  <div class="acts">${withActs && e.statut === "Ouvert" ? `<button class="btn small primary" data-act="regler" data-id="${e.id}" type="button">Régler à ce niveau</button>${t.parent ? `<button class="btn small" data-act="escalader" data-id="${e.id}" type="button">Escalader au T${t.strate + 1}</button>` : ""}${REF.equipes.some(x => x.strate === t.strate && x.code !== t.code && x.actif !== false && x.code !== "AC") ? `<button class="btn small" data-act="transferer" data-id="${e.id}" type="button">Transférer</button>` : ""}` : ""}<button class="btn small" data-act="detail" data-id="${e.id}" type="button">Ouvrir</button></div></div>`; }
+  <div class="acts">${withActs && e.statut === "Ouvert" ? `<button class="btn small primary" data-act="regler" data-id="${e.id}" type="button">Régler à ce niveau</button>${t.parent ? `<button class="btn small" data-act="escalader" data-id="${e.id}" type="button">Escalader au T${t.strate + 1}</button>` : ""}${!(e.nbTransferts > 0) && REF.equipes.some(x => x.strate === t.strate && x.code !== t.code && x.actif !== false && x.code !== "AC") ? `<button class="btn small" data-act="transferer" data-id="${e.id}" type="button">Transférer</button>` : ""}` : ""}<button class="btn small" data-act="detail" data-id="${e.id}" type="button">Ouvrir</button></div></div>`; }
 function actionsTable(list) {
   return `<div class="scroll"><table class="t"><thead><tr><th>Action</th><th>Horizon</th><th>Responsable</th><th>Échéance</th><th>Statut</th><th>Écart</th></tr></thead><tbody>${list.map(a => `<tr><td>${a.ecartId ? `<button type="button" class="lien-act" data-act="ouvrir-action" data-ecart="${a.ecartId}" data-id="${a.id}" title="Ouvrir l'écart et cette action">${esc(a.texte)}</button>` : esc(a.texte)}${a.resultat ? `<div class="small muted">${esc(a.resultat)}</div>` : ""}</td><td><span class="pill neutral">${a.horizon}</span></td><td>${esc(a.responsable)}</td><td class="num">${a.enRetard ? `<span class="pill bad">${fmtD(a.echeance)} · en retard</span>` : fmtD(a.echeance)}</td><td>${a.statut === "Fait" ? `<span class="pill ok">Fait</span>` : `<select data-act="act-statut" data-id="${a.id}" aria-label="Statut de l'action">${["AFaire", "EnCours", "Fait"].map(s => `<option value="${s}" ${a.statut === s ? "selected" : ""}>${ASTATUT[s]}</option>`).join("")}</select>`}</td><td>${a.ecartId ? `<button class="btn small" data-act="detail" data-id="${a.ecartId}" type="button">${a.noEcart}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
 }
@@ -3966,6 +3970,7 @@ async function vEcarts() {
   <div class="filters"><select id="fe-dept" aria-label="Département">${opt([["", "Tous les départements"], ...REF.departements.map(d => [d.code, d.nom])], f.dept)}</select>
   ${arch ? "" : `<select id="fe-statut" aria-label="Statut">${opt([["actifs", "Actifs (pas fermés)"], ["", "Tous les statuts"], ["Ouvert", "Ouvert"], ["RetourT1", "Retour au T1"], ["Ferme", "Fermé"]], f.statut)}</select>`}
   <select id="fe-strate" aria-label="Strate">${opt([["", "Toutes les strates"], ["1", "T1"], ["2", "T2"], ["3", "T3"], ["4", "T4"]], f.strate)}</select>
+  <select id="fe-mien" aria-label="Qui a ouvert l'écart">${opt([["", "Tous les écarts"], ["1", "Mes écarts déclarés"]], f.mien || "")}</select>
   <select id="fe-cat" aria-label="Catégorie">${opt([["", "Toutes les catégories"], ...REF.categories.map(c => [c.code, c.code + " · " + c.nom])], f.cat)}</select>
   ${typeof filtresArchives === "function" ? filtresArchives(f) : ""}
   <input id="fe-q" type="search" placeholder="Chercher : no, type, projet, FAB" value="${esc(f.q)}" aria-label="Recherche"><span class="muted small">${list.length} écart(s)</span></div>
@@ -4131,20 +4136,21 @@ function detailsHtml(e) {
 function actRowHtml(h) {
   return `<div class="act-row"><select class="a-h" aria-label="Horizon">${opt([["CT", "CT"], ["MT", "MT"], ["LT", "LT"]], h)}</select><input class="a-t" placeholder="Action" aria-label="Action" maxlength="160"><select class="a-r" aria-label="Responsable">${REF.personnes.filter(p => p.actif !== false).map(p => `<option ${p.nom === ME.nom ? "selected" : ""}>${esc(p.nom)}</option>`).join("")}</select><input class="a-e" type="date" value="${isoPlus(7)}" aria-label="Échéance"></div>`;
 }
-function suiteHtml(t, defaut, nouveau) {
+function suiteHtml(t, defaut, nouveau, e) {
   const up = t && t.parent ? eq(t.parent) : null;
   const choix = [[nouveau ? "caucus" : "enregistrer", nouveau ? "Présenter au prochain kick-off de l'équipe" : `Enregistrer seulement (reste ouvert au T${t.strate})`], ["regler", `Régler maintenant au T${t ? t.strate : 1}`]];
   if (up) choix.push(["escalader", `Escalader au T${up.strate} : ${up.nom}`]);
   const pairs = t ? REF.equipes.filter(x => x.strate === t.strate && x.code !== t.code && x.actif !== false && x.code !== "AC") : [];
-  if (pairs.length) choix.push(["transferer", "Transférer à une autre équipe du même niveau (ex. Conception et dessin)"]);
+  const dejaTransfere = !!(e && e.nbTransferts > 0);
+  if (pairs.length && !dejaTransfere) choix.push(["transferer", "Transférer à une autre équipe du même niveau (ex. Conception et dessin)"]);
   const versDef = t && t.dept && t.dept !== "DES" ? (pairs.find(x => x.dept === "DES") || pairs[0]) : pairs[0];
   return `<div class="full section-t">Suite</div>
   <div class="full grid" style="gap:6px">${choix.map(([v, l]) => `<label class="check" for="s-${v}"><input type="radio" name="suite" id="s-${v}" value="${v}" ${v === defaut ? "checked" : ""}>${esc(l)}</label>`).join("")}</div>
   <div class="full" id="z-regler" hidden><div class="form"><label class="full" for="d-sol">Solution retenue<input id="d-sol" maxlength="200"></label>
-   <div class="full notice info">${t && t.strate > 1 ? "La solution redescendra au T1 qui a vu l'écart, qui confirmera l'avoir lue à l'équipe." : "Réglé au T1 : l'écart sera fermé."}</div></div></div>
+   <div class="full notice info">${t && t.strate > 1 ? "La solution redescendra au T1 où l'écart est survenu, qui confirmera l'avoir lue à l'équipe." : "Réglé au T1 : l'écart sera fermé."}</div></div></div>
   <div class="full" id="z-escalader" hidden><div class="form"><label for="d-raison">Pourquoi on escalade<select id="d-raison">${opt(REF.raisons.map(r => [r, r]), "")}</select></label><label for="d-texte">Ce que le niveau suivant doit décider<input id="d-texte" maxlength="200"></label></div></div>
   ${pairs.length ? `<div class="full" id="z-transferer" hidden><div class="form"><label for="d-vers">Équipe qui doit régler l'écart<select id="d-vers">${opt(pairs.map(x => [x.code, x.nom]), versDef ? versDef.code : "")}</select></label><label for="d-ttexte">Ce que l'autre équipe doit faire<input id="d-ttexte" maxlength="200" placeholder="Ex. corriger la cote de la vue 3 et réémettre le dessin"></label>
-    <div class="full notice info">La solution reviendra à l'équipe qui a vu l'écart, qui confirmera l'avoir lue à l'équipe.</div></div></div>` : ""}`;
+    <div class="full notice info">La solution reviendra à l'équipe où l'écart est survenu, qui confirmera l'avoir lue à l'équipe.</div></div></div>` : ""}`;
 }
 function suiteActive() { const r = document.querySelector('input[name="suite"]:checked'); return r ? r.value : "caucus"; }
 function majSuite(btn, nouveau) {
@@ -4158,9 +4164,9 @@ function lireDetails() {
     suite: suiteActive(), solution: ($("#d-sol") || {}).value || "", raison: ($("#d-raison") || {}).value || "", texte: ($("#d-texte") || {}).value || "", vers: ($("#d-vers") || {}).value || "", texteTransfert: ($("#d-ttexte") || {}).value || "" };
 }
 function openNew(team, cat, pre) {
-  const t1 = REF.equipes.filter(t => t.strate === 1 && t.actif !== false); const def = team || (myTeams().find(c => eq(c) && eq(c).strate === 1)) || "T1-PAN";
+  const t1 = REF.equipes.filter(t => t.strate === 1 && t.actif !== false); const def = team || (myTeams().find(c => eq(c) && eq(c).strate === 1)) || "";
   modal(`<h2>Documenter un écart</h2><form id="f-new" class="form">
-  <label for="n-team">Équipe qui a vu l'écart<select id="n-team">${opt(t1.map(t => [t.code, t.nom]), def)}</select></label>
+  <label for="n-team">Équipe où l'écart est survenu<select id="n-team">${opt((def ? [] : [["", "Choisir où c'est arrivé…"]]).concat(t1.map(t => [t.code, t.nom])), def)}</select></label>
   <label for="n-date">Date<input id="n-date" type="date" value="${isoToday()}" max="${isoToday()}"></label>
   <label for="n-cat">Catégorie SQCDP<select id="n-cat">${opt(REF.categories.map(c => [c.code, c.code + " · " + c.nom]), cat || "Q")}</select></label>
   <label for="n-type">Type d'écart (liste fermée)<select id="n-type"></select></label>
@@ -4190,6 +4196,7 @@ function openNew(team, cat, pre) {
   if (typeof acNouvelEcart === "function") acNouvelEcart();
   $("#f-new").addEventListener("submit", async ev => { ev.preventDefault();
     try { const det = lireDetails(), tr = det.suite === "transferer"; if (tr) { if (!det.texteTransfert.trim()) throw new Error("Indiquez ce que l'autre équipe doit faire."); det.suite = "caucus"; }
+      if (!$("#n-team").value) throw new Error("Choisissez l'équipe où l'écart est survenu.");
       $("#n-save").disabled = true; const r = await Api.creerEcartComplet(Object.assign({ equipeOrigine: $("#n-team").value, dateEcart: $("#n-date").value, typeId: Number($("#n-type").value), poste: $("#n-poste").value, noFab: $("#n-fab").value.trim() || null, minutes: Number($("#n-min").value) || 0, cout: Number($("#n-cout").value) || 0, description: $("#n-desc").value }, det));
       const nid = r && typeof r === "object" ? r.id : r; if (nid && tr) await Api.transfererEcart(nid, det.vers, det.texteTransfert); if (nid && pre && pre.onCree) await pre.onCree(nid); if (nid && typeof acApresEnregistrement === "function") await acApresEnregistrement(nid); const errs = nid && typeof apresCreation === "function" ? await apresCreation(nid, "n-msg") : [];
       closeModal(); render(); if (errs.length) alertBox("L'écart est enregistré, mais : " + errs.join(" · ")); } catch (err) { $("#n-save").disabled = false; formErr("n-msg", err.message); } });
@@ -4197,7 +4204,7 @@ function openNew(team, cat, pre) {
 async function openTraiter(id, suite) {
   const e = await Api.ecart(id); const t = eq(e.equipeCourante);
   modal(`<h2>Traiter au T${t.strate} : ${esc(e.titre)}</h2><p class="small muted" style="margin-top:0">${e.no} · ${fmtD(e.dateEcart)} · ${e.minutes} min perdues${e.cout ? " · " + e.cout.toLocaleString("fr-CA") + " $" : ""} · ${esc(e.description)}</p>
-  <form id="f-tr" class="form">${detailsHtml(e)}${suiteHtml(t, suite || "regler", false)}<div class="full" id="t-msg"></div>
+  <form id="f-tr" class="form">${detailsHtml(e)}${suiteHtml(t, suite || "regler", false, e)}${e.nbTransferts > 0 && e.statut === "Ouvert" ? `<div class="full small muted">Cet écart a déjà été transféré une fois : pour éviter le ping-pong, il se règle ici ou monte au niveau supérieur, qui tranchera.</div>` : ""}<div class="full" id="t-msg"></div>
   <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="submit" id="t-save">Enregistrer</button></div></form>`);
   $("#f-tr").addEventListener("change", ev => { if (ev.target.name === "suite") majSuite($("#t-save"), false); }); majSuite($("#t-save"), false);
   $("#f-tr").addEventListener("submit", async ev => { ev.preventDefault();
@@ -4302,7 +4309,7 @@ document.addEventListener("change", async ev => {
     if (el.dataset.act === "kpi-actif") { await Api.majKpiActif(el.dataset.code, el.checked); render(); return; }
     if (el.dataset.act === "cible") { await Api.majCible(el.dataset.code, { cible: Number(el.value) }); return; }
     if (id === "demo-user") { Api.setDemoUser(Number(el.value)); ui.meeting = null; ui.run = null; await boot(); return; }
-    const fe = { "fe-dept": "dept", "fe-statut": "statut", "fe-strate": "strate", "fe-cat": "cat" }; if (fe[id]) { ui.fE[fe[id]] = el.value; render(); return; }
+    const fe = { "fe-dept": "dept", "fe-statut": "statut", "fe-strate": "strate", "fe-cat": "cat", "fe-mien": "mien" }; if (fe[id]) { ui.fE[fe[id]] = el.value; render(); return; }
     if (id === "fa-resp") { ui.fA.responsable = el.value; render(); return; } if (id === "fa-statut") { ui.fA.statut = el.value; render(); return; }
     if (id === "fj-table") { ui.fJ.table = el.value; render(); return; } if (id === "fj-par") { ui.fJ.par = el.value; render(); return; } if (id === "fj-jours") { ui.fJ.jours = Number(el.value); render(); return; } if (id === "fj-q") { ui.fJ.q = el.value; render(); return; }
     if (id === "tb-dept") { ui.tbDept = el.value; render(); return; } if (id === "tb-jours") { ui.tbJours = Number(el.value); render(); return; } if (id === "tb-mesure") { ui.tbMesure = el.value; render(); return; }
