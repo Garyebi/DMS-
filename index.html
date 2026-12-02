@@ -573,7 +573,7 @@ header.top .theme-btn:hover{border-color:#7fb2f0}
 <div class="demo-band" id="demo-band" hidden>Mode démonstration : données fictives, gardées dans ce navigateur seulement. Changez la personne connectée pour voir l'accueil de chaque rôle.</div>
 <nav class="tabs" id="tabs" aria-label="Modules"></nav>
 <main id="app"></main>
-<footer>Portail DMS EBI · les KPI marqués « démo » seront lus dans Fidelio par le serveur.</footer>
+<footer>Portail DMS EBI · EBI Electric</footer>
 <div id="modal-root"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
@@ -588,7 +588,7 @@ window.DMS_CONFIG = {
   supabaseUrl: "https://dagrypfvgkkgmeupbvar.supabase.co",
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   apiBase: "/api",
-  version: "0.19.0", dateVersion: "1er décembre 2026"
+  version: "0.20.0", dateVersion: "2 décembre 2026"
 };
 
 </script>
@@ -886,7 +886,7 @@ function demoApi() {
     const t = type(e.typeId); const acts = S.actions.filter(a => a.ecartId === e.id);
     const aj = S.archiveJours || 30;
     return Object.assign({}, e, { no: no(e.id), cat: t.cat, type: t.nom, titre: t.nom + " · " + e.poste, strateCourante: eq(e.equipeCourante).strate, ageJours: days(e.dateEcart, e.dateReglement || today()), nbActions: acts.length, nbActionsOuvertes: acts.filter(a => a.statut !== "Fait" && a.statut !== "Annule").length,
-      etiquettes: e.etiquettes || [], nbPieces: (S.pieces || []).filter(x => x.ecartId === e.id).length, archive: e.statut === "Ferme" && !!e.dateReglement && days(e.dateReglement, today()) > aj,
+      etiquettes: e.etiquettes || [], nbPieces: (S.pieces || []).filter(x => x.ecartId === e.id).length, archive: !!e.archiveManuel || (e.statut === "Ferme" && !!e.dateReglement && days(e.dateReglement, today()) > aj),
       causeTypeId: e.causeTypeId || null, causeType: e.causeTypeId ? ((AC().causes.find(c => c.id === e.causeTypeId) || {}).nom || null) : null, recidiveDe: e.recidiveDe || null,
       nbRecidives: S.ecarts.filter(x => x.recidiveDe === e.id).length, procedureDeployeeLe: e.procedureDeployeeLe || null, nbCommentaires: AC().commentaires.filter(c => c.ecartId === e.id).length });
   }
@@ -1019,6 +1019,9 @@ function demoApi() {
     retirerRapport: id => { const r = (S.rapports || []).find(x => x.id === Number(id)); if (!r) return fail("Rapport introuvable.");
       if (r.proprietaireId !== userId && !(pers(userId) || {}).admin) return fail("Seule la personne qui a ajouté le rapport, ou l'administrateur, peut le retirer.");
       S.rapports = S.rapports.filter(x => x !== r); save(); return wait(null); },
+    archiverEcart: (id, oui) => { const e = S.ecarts.find(x => x.id === Number(id)); if (!e) return fail("Écart introuvable.");
+      if (oui && !["Ferme", "RetourT1"].includes(e.statut) && !(pers(userId) || {}).admin) return fail("Seul un écart réglé peut être archivé. Réglez-le d'abord, ou demandez à l'administrateur.");
+      e.archiveManuel = !!oui; save(); return wait(e.id); },
     majArchiveJours: n => { if (!(pers(userId) || {}).admin) return fail("Réservé à l'administrateur."); n = Number(n); if (!(n >= 1 && n <= 3650)) return fail("Entre 1 et 3650 jours."); S.archiveJours = n; save(); return wait(null); },
     creerEcartComplet: async d => { const e = await api.creerEcart(d);
       if (d.suite === "regler" && !(d.cause && d.causeDetail && (d.solution || "").trim())) { S.ecarts = S.ecarts.filter(x => x.id !== e.id); save(); return fail("Pour régler : la cause (6M), la cause en une phrase et la solution sont obligatoires."); }
@@ -1564,7 +1567,13 @@ function supabaseApi(cfg) {
     creerType: d => rpc("creer_type", { p_cat: d.cat, p_nom: d.nom }),
     majType: (id, d) => rpc("maj_type", { p_id: Number(id), p_actif: !!d.actif }),
     ajouterPersonne: d => rpc("ajouter_personne", { p: d }),
+    majPersonne: d => rpc("maj_personne", { p: d }),
+    personneDetail: id => rpc("personne_detail", { p_id: Number(id) }),
     purgerDemo: () => rpc("purger_demo"),
+    archiverEcart: (id, oui) => rpc("archiver_ecart", { p_id: Number(id), p_archiver: !!oui }),
+    exporterDonnees: () => rpc("exporter_donnees"),
+    viderJournal: conf => rpc("vider_journal", { p_confirmation: conf }),
+    remiseAZero: conf => rpc("remise_a_zero", { p_confirmation: conf }),
     journal: async f => { f = f || {}; let q = sb.from("v_journal").select("*");
       if (f.table) q = q.eq("table_nom", f.table);
       if (f.lignes) q = q.in("ligne", f.lignes.map(String));
@@ -3664,9 +3673,11 @@ const ui = { meeting: null, run: null, fE: { dept: "", statut: "actifs", strate:
 let renderSeq = 0;
 
 const eq = c => REF.equipes.find(e => e.code === c);
+/* Départements qui ont au moins une équipe active (Projets et chantiers n'en a plus : catégorie d'écarts et post-mortems seulement) */
+const deptsActifs = () => REF.departements.filter(d => REF.equipes.some(t => t.actif !== false && (t.dept === d.code || (t.strate <= 2 && (t.depts || []).includes(d.code))))).map(d => d.code);
 const deptNom = c => (REF.departements.find(d => d.code === c) || {}).nom || "Direction";
 const myTeams = () => ME.equipes || [];
-const myDepts = () => { const t = myTeams().map(eq).filter(Boolean); if (t.some(x => x.strate >= 3)) return REF.departements.map(d => d.code); return [...new Set(t.flatMap(x => x.depts || [x.dept]))]; };
+const myDepts = () => { const t = myTeams().map(eq).filter(Boolean); if (t.some(x => x.strate >= 3)) return deptsActifs(); return [...new Set(t.flatMap(x => x.depts || [x.dept]))]; };
 const inTeamScope = (e, t) => t.strate === 1 ? e.equipeOrigine === t.code : t.strate === 2 ? t.depts.includes(e.dept) : true;
 const sev = e => { const h = e.minutes / 60; if (e.cat === "S" || h >= 4 || e.cout >= 2000) return 3; if (h >= 1 || e.cout >= 500) return 2; return 1; };
 const ROUTES_CACHEES = ["projet", "structure"];
@@ -3823,7 +3834,7 @@ const mmss = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd, ced }) {
   if (typeof AC_BLOCS !== "undefined" && AC_BLOCS.includes(b)) return acBloc(b, ac);
   if (b === "postmortems") return typeof pmBloc === "function" ? pmBloc(pm) : "";
-  const depts = t.strate === 1 ? [t.dept] : t.strate === 2 ? t.depts : REF.departements.map(d => d.code);
+  const depts = t.strate === 1 ? [t.dept] : t.strate === 2 ? t.depts : deptsActifs();
   const scope = ecarts.filter(e => inTeamScope(e, t));
   if (b === "kpi") return kpiTiles(kpi.filter(k => depts.includes(k.dept)), depts.length > 1);
   if (b && b.startsWith("sqcdp-")) { const L = b.slice(6);
@@ -3982,7 +3993,7 @@ async function vTableaux() {
   const h = per.reduce((s, e) => s + e.minutes, 0) / 60, c = per.reduce((s, e) => s + e.cout, 0);
   const buckets = [["0 à 2 jours", 0, 2], ["3 à 7 jours", 3, 7], ["8 à 14 jours", 8, 14], ["15 jours et plus", 15, 1e9]].map(([l, a, b]) => [l, open.filter(e => e.ageJours >= a && e.ageJours <= b).length]);
   const regles = ecarts.filter(e => e.dateReglement); const delai = [1, 2, 3, 4].map(n => { const r = regles.filter(e => e.strateReglement === n); return [n, r.length, r.length ? r.reduce((s, e) => s + days(e.dateEcart, e.dateReglement), 0) / r.length : null]; });
-  const byDept = REF.departements.filter(d => !dep || d.code === dep).map(d => [d.nom, per.filter(e => e.dept === d.code).reduce((s, e) => s + e.minutes, 0) / 60, per.filter(e => e.dept === d.code).length]);
+  const byDept = REF.departements.filter(d => dep ? d.code === dep : deptsActifs().includes(d.code)).map(d => [d.nom, per.filter(e => e.dept === d.code).reduce((s, e) => s + e.minutes, 0) / 60, per.filter(e => e.dept === d.code).length]);
   const mxD = Math.max(1, ...byDept.map(x => x[1])); const procs = ecarts.filter(e => e.procedureModifiee);
   return `<div class="row between"><div class="row"><h2>Tableaux de bord</h2>${typeof ongletsTB === "function" ? ongletsTB() : ""}</div><button class="btn" data-act="csv" type="button">Exporter les écarts (CSV)</button></div>
   <div class="filters"><select id="tb-dept" aria-label="Département">${opt([["", "Tous les départements"], ...REF.departements.map(d => [d.code, d.nom])], dep)}</select>
@@ -3990,7 +4001,7 @@ async function vTableaux() {
   <select id="tb-mesure" aria-label="Mesure du Pareto">${opt([["heures", "Pareto en heures perdues"], ["cout", "Pareto en coût ($)"], ["nombre", "Pareto en nombre d'écarts"]], ui.tbMesure)}</select></div>
   <div class="kpis" style="margin-bottom:14px"><div class="kpi"><div class="k-l">Écarts documentés</div><div class="k-v num">${per.length}</div></div><div class="kpi"><div class="k-l">Heures perdues</div><div class="k-v num">${nf(h)} h</div></div><div class="kpi"><div class="k-l">Coût direct</div><div class="k-v num">${c.toLocaleString("fr-CA")} $</div></div><div class="kpi ${open.length > 10 ? "warn" : ""}"><div class="k-l">Écarts non fermés</div><div class="k-v num">${open.length}</div></div></div>
   <div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:8px">Indicateurs SQCDP</h3>${kpiTiles(kpi, !dep)}</div>
-  ${typeof slotCroix === "function" ? `<div class="card" style="margin-bottom:14px">${slotCroix(dep ? [dep] : REF.departements.map(d => d.code), null, true)}</div>` : ""}
+  ${typeof slotCroix === "function" ? `<div class="card" style="margin-bottom:14px">${slotCroix(dep ? [dep] : deptsActifs(), null, true)}</div>` : ""}
   <div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:8px">Pareto par type d'écart</h3>${paretoBars(per, ui.tbMesure)}</div>
   <div class="two"><div class="card"><h3 style="margin-bottom:8px">Heures perdues par département</h3><div class="bars">${byDept.map(([d, hh, n]) => `<div class="bar" style="grid-template-columns:100px 1fr 70px 80px"><span>${esc(d)}</span><span class="track"><span class="fill" style="width:${(hh / mxD * 100).toFixed(1)}%"></span></span><span class="num" style="text-align:right">${nf(hh)} h</span><span class="num muted" style="text-align:right">${n} écart(s)</span></div>`).join("")}</div></div>
   <div class="card"><h3 style="margin-bottom:8px">Âge des écarts non fermés</h3><table class="t"><tbody>${buckets.map(([l, n]) => `<tr><td>${l}</td><td class="num" style="text-align:right">${n}</td></tr>`).join("")}</tbody></table>
@@ -4014,18 +4025,79 @@ async function vAdmin() {
    <div class="kpis">${ref.categories.map(c => `<div class="kpi"><div class="k-l"><span class="sq">${c.code}</span>${esc(c.nom)}</div><div style="margin-top:6px;display:grid;gap:4px">${ref.types.filter(t => t.cat === c.code).map(t => `<label class="check" for="ty-${t.id}"><input type="checkbox" id="ty-${t.id}" data-act="type-actif" data-id="${t.id}" ${t.actif ? "checked" : ""}>${esc(t.nom)}</label>`).join("")}</div></div>`).join("")}</div>
    <form id="f-type" class="row" style="margin-top:10px"><select id="nt-cat" aria-label="Catégorie">${opt(ref.categories.map(c => [c.code, c.code + " · " + c.nom]), "Q")}</select><input id="nt-nom" maxlength="80" placeholder="Nouveau type d'écart" aria-label="Nouveau type d'écart" style="border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface)"><button class="btn" type="submit">Ajouter</button></form></div>
   ${Api.ajouterPersonne ? `<div class="card" style="margin-top:14px"><h3>Personnes</h3><p class="small muted">Une personne se connecte avec le courriel inscrit ici. Créez aussi son compte dans Supabase (Authentication, Add user).</p>
-   <div class="scroll"><table class="t"><thead><tr><th>Nom</th><th>Rôle</th><th>Courriel</th><th>Équipes</th><th>Admin</th></tr></thead><tbody>${ref.personnes.map(p => `<tr><td>${esc(p.nom)}</td><td>${esc(p.role || "")}</td><td>${esc(p.email || "")}</td><td>${(p.equipes || []).map(esc).join(", ")}</td><td>${p.admin ? "oui" : ""}</td></tr>`).join("")}</tbody></table></div>
+   <div class="scroll"><table class="t"><thead><tr><th>Nom</th><th>Rôle</th><th>Courriel</th><th>Équipes</th><th>Admin</th>${Api.majPersonne ? "<th></th>" : ""}</tr></thead><tbody>${ref.personnes.map(p => `<tr class="${p.actif === false ? "muted" : ""}"><td>${esc(p.nom)}${p.actif === false ? " <span class='small'>(inactif)</span>" : ""}</td><td>${esc(p.role || "")}</td><td>${p.email ? esc(p.email) : `<span class="small" style="color:var(--bad)">aucun : ne peut pas se connecter</span>`}</td><td>${(p.equipes || []).length ? (p.equipes || []).map(esc).join(", ") : `<span class="small muted">aucune</span>`}</td><td>${p.admin ? "oui" : ""}</td>${Api.majPersonne ? `<td><button class="btn small" type="button" data-act="pers-mod" data-id="${p.id}">Modifier</button></td>` : ""}</tr>`).join("")}</tbody></table></div>
    <form id="f-pers" class="form" style="margin-top:10px"><label for="np-nom">Nom complet<input id="np-nom" maxlength="80" required></label><label for="np-prenom">Prénom<input id="np-prenom" maxlength="40"></label>
    <label for="np-role">Rôle<input id="np-role" maxlength="40" placeholder="Ex. Chef d'équipe"></label><label for="np-mail">Courriel<input id="np-mail" type="email" maxlength="120"></label>
-   <div class="full"><div class="small muted" style="margin-bottom:4px">Équipes</div><div class="row">${ref.equipes.map(t => `<label class="check" for="np-eq-${t.code}"><input type="checkbox" class="np-eq" value="${t.code}" id="np-eq-${t.code}">T${t.strate} ${esc(t.nom)}</label>`).join("")}</div></div>
+   <div class="full"><div class="small muted" style="margin-bottom:4px">Équipes</div><div class="row">${ref.equipes.filter(t => t.actif !== false).map(t => `<label class="check" for="np-eq-${t.code}"><input type="checkbox" class="np-eq" value="${t.code}" id="np-eq-${t.code}">${t.strate <= 4 && t.code !== "AC" ? "T" + t.strate : "AC"} ${esc(t.nom)}</label>`).join("")}</div></div>
    <label class="check" for="np-admin"><input type="checkbox" id="np-admin">Administrateur du DMS</label><div class="full row" style="justify-content:flex-end"><button class="btn primary" type="submit">Ajouter la personne</button></div></form></div>` : ""}
-  ${Api.purgerDemo ? `<div class="card" style="margin-top:14px"><h3>Données de démonstration</h3><p class="small muted">À faire une fois, juste avant le pilote : retire les écarts, sujets et comptes rendus fictifs.</p><button class="btn" type="button" data-act="purge">Retirer les données de démonstration</button></div>` : ""}
+  ${Api.remiseAZero ? `<div class="card" style="margin-top:14px"><h3>Sauvegarde et ménage</h3><p class="small muted">Pour repartir à neuf après des essais. Une copie complète de la base se télécharge d'abord sur votre ordinateur, automatiquement.</p>
+   <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn" type="button" data-act="sauvegarde">Télécharger une sauvegarde</button><button class="btn" type="button" data-act="menage" data-quoi="journal">Vider le journal des modifications</button><button class="btn" type="button" data-act="menage" data-quoi="tout" style="border-color:var(--bad);color:var(--bad)">Remise à zéro des données d'essai</button></div></div>` : ""}
   ${Api.journal ? `<div class="card" style="margin-top:14px"><div class="row between"><div><h3>Journal des modifications</h3><p class="small muted" style="margin:2px 0 0">Toutes les modifications : qui, quand, avant et après, avec filtres et recherche.</p></div><a class="btn" href="#journal">Ouvrir le journal</a></div></div>` : ""}
   <div class="card" style="margin-top:14px"><h3>Banque de KPI et cibles</h3><p class="small muted">Un KPI décoché passe en réserve : il quitte les rencontres et l'accueil, mais garde son historique. Recochez-le quand le sujet revient. Cibles à valider par les VP.</p><div class="scroll"><table class="t"><thead><tr><th>Affiché</th><th>Département</th><th></th><th>KPI</th><th>Source</th><th>Sens</th><th>Cible</th></tr></thead><tbody>${kpi.map(k => `<tr class="${k.actif === false ? "muted" : ""}"><td>${Api.majKpiActif ? `<input type="checkbox" data-act="kpi-actif" data-code="${esc(k.code)}" ${k.actif === false ? "" : "checked"} aria-label="Afficher ${esc(k.nom)}">` : "oui"}</td><td>${esc(deptNom(k.dept))}</td><td><span class="sq">${k.cat}</span></td><td>${esc(k.nom)}</td><td>${esc(k.source)}</td><td>${k.sens === "+" ? "Plus haut = mieux" : k.sens === "=" ? "À suivre" : "Plus bas = mieux"}</td><td><input type="number" step="any" value="${k.cible}" data-act="cible" data-code="${k.code}" aria-label="Cible de ${esc(k.nom)}" style="width:90px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--surface)">${unit(k)}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
 /* ---------- Fenêtres ---------- */
 let MODAL_SALE = false;
+/* ---------- Modifier une personne : équipes (sa vue), accès aux rencontres privées, rôle, admin, actif ---------- */
+async function persModal(id) {
+  const ref = await Api.referentiels(); const p = ref.personnes.find(x => x.id === id); if (!p) return;
+  const det = Api.personneDetail ? await Api.personneDetail(id) : { acces: [], privees: [] };
+  const eqs = ref.equipes.filter(t => t.actif !== false || (p.equipes || []).includes(t.code));
+  const grp = [[1, "T1 · plancher"], [2, "T2 · département"], [3, "T3 et groupe d'amélioration continue"], [4, "T4 · direction"]];
+  modal(`<h2>Modifier ${esc(p.nom)}</h2>
+   <div class="form" id="f-pm">
+    <label for="pm-nom">Nom complet<input id="pm-nom" maxlength="80" value="${esc(p.nom)}"></label>
+    <label for="pm-role">Rôle<input id="pm-role" maxlength="40" value="${esc(p.role || "")}"></label>
+    <label class="full" for="pm-mail">Courriel (sert à la connexion)<input id="pm-mail" type="email" maxlength="120" value="${esc(p.email || "")}"></label>
+    <div class="full"><div class="small" style="margin-bottom:4px"><strong>Équipes</strong> : elles décident de son accueil (« Mes équipes »), des écarts qu'elle peut traiter et de ses rencontres. Les rencontres publiques restent consultables par tous.</div>
+     ${grp.map(([n, l]) => { const ts = eqs.filter(t => (n === 3 ? t.strate === 3 : t.strate === n)); return ts.length ? `<div class="small muted" style="margin:6px 0 2px">${l}</div><div class="row" style="flex-wrap:wrap">${ts.map(t => `<label class="check" for="pm-eq-${t.code}"><input type="checkbox" class="pm-eq" value="${t.code}" id="pm-eq-${t.code}" ${(p.equipes || []).includes(t.code) ? "checked" : ""}>${esc(t.nom)}${t.actif === false ? " (retirée)" : ""}</label>`).join("")}</div>` : ""; }).join("")}</div>
+    ${det.privees && det.privees.length ? `<div class="full"><div class="small" style="margin-bottom:4px"><strong>Rencontres privées</strong> : visibles seulement par leur propriétaire et les personnes cochées.</div><div class="row" style="flex-wrap:wrap">${det.privees.map(r => `<label class="check" for="pm-ac-${esc(r.code)}"><input type="checkbox" class="pm-ac" value="${esc(r.code)}" id="pm-ac-${esc(r.code)}" ${(det.acces || []).includes(r.code) ? "checked" : ""}>${esc(r.nom)}</label>`).join("")}</div></div>` : ""}
+    <div class="full" id="pm-vue"></div>
+    <label class="check" for="pm-admin"><input type="checkbox" id="pm-admin" ${p.admin ? "checked" : ""}>Administrateur du DMS</label>
+    <label class="check" for="pm-actif"><input type="checkbox" id="pm-actif" ${p.actif === false ? "" : "checked"}>Active (peut se connecter)</label>
+    <div id="pm-msg" class="full"></div>
+    <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="button" data-act="pers-ok" data-id="${p.id}">Enregistrer</button></div>
+   </div>`);
+  const vue = () => { const sel = [...document.querySelectorAll(".pm-eq:checked")].map(x => x.value), ts = sel.map(eq).filter(Boolean);
+    const haut = ts.some(t => t.strate >= 3);
+    const renc = RENC.filter(r => sel.includes(r.equipe)).map(r => r.nom);
+    $("#pm-vue").innerHTML = `<div class="notice" style="margin:0"><strong>Ce qu'elle verra</strong><br>${!sel.length ? "Aucune équipe : son accueil sera vide et elle ne pourra traiter aucun écart. Elle pourra seulement consulter." : `Accueil : ${haut ? "toute l'usine" : "écarts de " + [...new Set(ts.flatMap(t => t.strate === 1 ? [t.dept] : t.depts || []))].map(deptNom).join(", ")}.<br>Ses rencontres : ${renc.length ? renc.map(esc).join(", ") : "aucune rencontre rattachée à ces équipes"}.`}</div>`; };
+  document.querySelectorAll(".pm-eq").forEach(x => x.addEventListener("change", vue)); vue();
+}
+async function persEnregistrer(id) {
+  try {
+    await Api.majPersonne({ id, nom: $("#pm-nom").value, role: $("#pm-role").value, email: $("#pm-mail").value, admin: $("#pm-admin").checked, actif: $("#pm-actif").checked,
+      equipes: [...document.querySelectorAll(".pm-eq:checked")].map(x => x.value), acces: document.querySelector(".pm-ac") ? [...document.querySelectorAll(".pm-ac:checked")].map(x => x.value) : null });
+    fermerModal(true); REF = await Api.referentiels(); render();
+  } catch (err) { formErr("pm-msg", err.message); }
+}
+/* ---------- Sauvegarde et ménage (administrateur) ---------- */
+async function telechargerSauvegarde() {
+  const d = await Api.exporterDonnees(); const nom = `DMS_sauvegarde_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: "application/json" }));
+  const lien = document.createElement("a"); lien.href = url; lien.download = nom; document.body.appendChild(lien); lien.click(); lien.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return nom;
+}
+function menageModal(quoi) {
+  const tout = quoi === "tout";
+  modal(`<h2>${tout ? "Remise à zéro des données d'essai" : "Vider le journal des modifications"}</h2>
+   ${tout ? `<p><strong>Effacé :</strong> tous les écarts et leurs actions, les leçons et post-mortems, les tournées gemba, les valeurs de KPI, la croix de sécurité, les projets d'amélioration, les comptes rendus des rencontres publiques, les notifications et le journal. La numérotation repart à E-00001.</p>
+   <p><strong>Conservé :</strong> la structure (équipes, rencontres, KPI, types, grilles, barème), les personnes, Power BI, Wrike, les cédules, et vos rencontres privées avec leurs bilans.</p>` : `<p>Tout l'historique des modifications sera effacé. Les données elles-mêmes ne changent pas.</p>`}
+   <p>Une sauvegarde complète se télécharge d'abord sur votre ordinateur. Pour confirmer, écrivez <strong>EFFACER</strong>.</p>
+   <div class="form"><label class="full" for="mg-conf">Confirmation<input id="mg-conf" maxlength="10" autocomplete="off"></label><div id="mg-msg" class="full"></div>
+   <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="button" data-act="menage-ok" data-quoi="${quoi}">${tout ? "Tout remettre à zéro" : "Vider le journal"}</button></div></div>`);
+}
+async function menageFaire(quoi) {
+  const conf = ($("#mg-conf").value || "").trim().toUpperCase();
+  if (conf !== "EFFACER") { formErr("mg-msg", "Écrivez EFFACER pour confirmer."); return; }
+  try {
+    const nom = await telechargerSauvegarde();
+    const r = quoi === "tout" ? await Api.remiseAZero(conf) : await Api.viderJournal(conf);
+    fermerModal(true);
+    modal(`<h2>C'est fait</h2><p>${quoi === "tout" ? `${(r && r.ecarts) || 0} écart(s) et leurs données ont été effacés. Le prochain écart sera E-00001.` : `${r || 0} ligne(s) de journal effacée(s).`}</p><p class="small muted">Sauvegarde téléchargée : ${esc(nom)}</p><div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button></div>`);
+    render();
+  } catch (err) { formErr("mg-msg", err.message); }
+}
 function modal(html) { MODAL_SALE = false; $("#modal-root").innerHTML = `<div class="overlay" data-act="overlay"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`; const f = document.querySelector(".modal input,.modal select,.modal textarea"); if (f) f.focus(); }
 const closeModal = () => { MODAL_SALE = false; $("#modal-root").innerHTML = ""; };
 /* Une fenêtre où l'on a commencé à écrire ne se ferme qu'avec ses boutons du bas */
@@ -4146,7 +4218,7 @@ async function openDetail(id, focusAction) {
   ${typeof filHtml === "function" && Api.commentaires ? await filHtml(e) : `<h3 style="margin-top:10px">Historique</h3><div class="timeline">${e.mouvements.map(m => `<div><span class="muted num">${fmtD(m.date)}</span> · ${esc(m.texte)} <span class="muted small">(${esc(m.par)})</span></div>`).join("")}</div>`}
   ${Api.journal ? await (async () => { const [a, b] = await Promise.all([Api.journal({ table: "ecart", lignes: [e.id], limite: 200 }), e.actions.length ? Api.journal({ table: "action", lignes: e.actions.map(x => x.id), limite: 200 }) : []]);
     const l = [...a, ...b].sort((x, y) => (y.le || "").localeCompare(x.le || "")); return `<details class="journal-det"><summary>Détail des modifications (${l.length}) : qui, quand, avant et après</summary>${journalTable(l)}</details>`; })() : ""}
-  <div class="row" style="justify-content:flex-end;margin-top:14px">${e.statut === "Ouvert" ? `${t.parent ? `<button class="btn" data-act="escalader" data-id="${e.id}" type="button">Escalader</button>` : ""}<button class="btn primary" data-act="regler" data-id="${e.id}" type="button">Régler</button>` : ""}${Api.envoyerAC ? `<button class="btn" data-act="ac-envoyer" data-id="${e.id}" type="button" title="Le groupe d'amélioration continue décidera s'il en fait un projet">Envoyer au groupe AC</button>` : ""}${Api.lecons && e.solution && ((e.actions || []).some(a => a.horizon === "MT" || a.horizon === "LT") || e.procedureModifiee) ? `<button class="btn" data-act="l-de-ecart" data-id="${e.id}" type="button" title="Pour une solution à moyen ou long terme">Tirer une leçon</button>` : ""}<button class="btn" data-act="close" type="button">Fermer</button></div>`);
+  <div class="row" style="justify-content:flex-end;margin-top:14px">${e.statut === "Ouvert" ? `${t.parent ? `<button class="btn" data-act="escalader" data-id="${e.id}" type="button">Escalader</button>` : ""}<button class="btn primary" data-act="regler" data-id="${e.id}" type="button">Régler</button>` : ""}${Api.envoyerAC ? `<button class="btn" data-act="ac-envoyer" data-id="${e.id}" type="button" title="Le groupe d'amélioration continue décidera s'il en fait un projet">Envoyer au groupe AC</button>` : ""}${Api.lecons && e.solution && ((e.actions || []).some(a => a.horizon === "MT" || a.horizon === "LT") || e.procedureModifiee) ? `<button class="btn" data-act="l-de-ecart" data-id="${e.id}" type="button" title="Pour une solution à moyen ou long terme">Tirer une leçon</button>` : ""}${Api.archiverEcart && (e.archive || ME.admin || ["Ferme", "RetourT1"].includes(e.statut)) ? `<button class="btn" data-act="archiver" data-id="${e.id}" data-oui="${e.archive ? 0 : 1}" type="button">${e.archive ? "Sortir des archives" : "Archiver"}</button>` : ""}<button class="btn" data-act="close" type="button">Fermer</button></div>`);
 }
 async function openCsv() {
   const url = Api.exportCsvUrl(); if (url) { location.href = url; return; }
@@ -4209,6 +4281,15 @@ document.addEventListener("click", async ev => {
     else if (act === "reset") { Api.reset(); ui.run = null; await boot(); }
     else if (act === "theme") { const ordre = ["auto", "light", "dark"], n = ordre.at((ordre.indexOf(themeLu()) + 1) % 3); try { localStorage.setItem("dms-theme", n); } catch (e) {} themeAppliquer(n); renderWho(); }
     else if (act === "logout") { await Api.deconnexion(); ui.run = null; showLogin(); }
+    else if (act === "pers-mod") await persModal(Number(a.dataset.id));
+    else if (act === "pers-ok") await persEnregistrer(Number(a.dataset.id));
+    else if (act === "archiver") { const oui = a.dataset.oui === "1", id = a.dataset.id;
+      if (oui) modal(`<h2>Envoyer aux archives?</h2><p>L'écart quitte le registre, les rencontres et l'accueil. Il reste consultable en entier dans Écarts > Archives, et vous pourrez l'en sortir en tout temps.</p><div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="button" data-act="archiver-ok" data-id="${id}">Archiver</button></div>`);
+      else { await Api.archiverEcart(id, false); closeModal(); render(); } }
+    else if (act === "archiver-ok") { await Api.archiverEcart(a.dataset.id, true); closeModal(); render(); }
+    else if (act === "sauvegarde") await telechargerSauvegarde();
+    else if (act === "menage") menageModal(a.dataset.quoi);
+    else if (act === "menage-ok") await menageFaire(a.dataset.quoi);
     else if (act === "purge") modal(`<h2>Retirer les données de démonstration?</h2><p>Les écarts, sujets suivis et comptes rendus fictifs seront supprimés. Les écarts réels restent.</p><div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="button" data-act="purge-ok">Retirer</button></div>`);
     else if (act === "purge-ok") { const n = await Api.purgerDemo(); closeModal(); modal(`<h2>C'est fait</h2><p>${n} écart(s) de démonstration retiré(s).</p><div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button></div>`); render(); }
   } catch (err) { modal(`<h2>Erreur</h2><div class="notice bad">${esc(err.message)}</div><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-act="close" type="button">Fermer</button></div>`); }
