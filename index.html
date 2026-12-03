@@ -615,6 +615,10 @@ body.mode-tableau .meet-montrer, body.mode-tableau .outils, body.mode-tableau .m
 body.mode-tableau main{max-width:none;padding:0 22px 30px}
 body.mode-tableau .layout-meet{grid-template-columns:minmax(0,1fr) !important}
 body.mode-tableau .layout-meet > section{zoom:1.3}
+@media (min-width:1500px){body.mode-tableau .layout-meet > section{zoom:1.5}}
+@media (min-width:1800px){body.mode-tableau .layout-meet > section{zoom:1.65}}
+@media (min-width:2400px){body.mode-tableau .layout-meet > section{zoom:2.2}}
+body.mode-tableau .kpis{grid-template-columns:repeat(auto-fit,minmax(260px,420px))}
 body.mode-tableau .run-bar{border-radius:0 0 12px 12px}
 @media (max-width:900px){body.mode-tableau .layout-meet > section{zoom:1}}
 /* Connexion Microsoft */
@@ -653,7 +657,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.23.0", dateVersion: "2 décembre 2026"
+  version: "0.23.1", dateVersion: "3 décembre 2026"
 };
 
 </script>
@@ -3835,8 +3839,14 @@ document.addEventListener("fullscreenchange", () => { if (!document.fullscreenEl
 window.addEventListener("hashchange", () => { if (ui.tableau && route() !== "rencontres") modeTableau(false); });
 /* Pendant la rencontre, amène le point en cours sous la barre collée en haut */
 function allerAuPoint() {
-  const go = () => { const el = document.querySelector(".ag.current") || document.querySelector(".run-bar"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
-  setTimeout(go, 80); /* après le dernier rendu de la page */
+  const cible = () => document.querySelector(".ag.current") || document.querySelector(".run-bar");
+  const go = doux => { const el = cible(); if (el) el.scrollIntoView({ behavior: doux ? "smooth" : "auto", block: "start" }); };
+  /* La croix, Power BI et les KPI finissent de charger après le rendu et repoussent la page :
+     on réajuste tant que le point n'est pas sous la barre. */
+  const verifier = () => { const el = cible(), bar = document.querySelector(".run-bar"); if (!el) return;
+    const haut = el.getBoundingClientRect().top, lim = (bar ? bar.getBoundingClientRect().height : 0) + 120;
+    if (haut < -4 || haut > lim) go(false); };
+  setTimeout(() => go(true), 80); setTimeout(verifier, 700); setTimeout(verifier, 1500); setTimeout(verifier, 2600);
 }
 setInterval(() => { if (!ui.run || route() !== "rencontres") return; const el = $("#timer"); if (!el) return; const m = RENC.find(r => r.code === ui.run.code); const s = Math.floor((Date.now() - ui.run.start) / 1000); el.textContent = mmss(s); el.classList.toggle("over", s > m.dureeMin * 60); }, 1000);
 boot();
