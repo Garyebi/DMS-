@@ -640,6 +640,24 @@ body.mode-tableau .run-bar{border-radius:0 0 12px 12px}
   .cx-liste{grid-template-columns:repeat(auto-fit,minmax(230px,320px));justify-content:center}
   .kpis{grid-template-columns:repeat(auto-fit,minmax(260px,400px))}
 }
+/* Fenêtre préventive Wrike */
+.wf-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.wf-s{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.wf-s strong{font-size:1.5rem;line-height:1.1}
+.wf-s[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.wf-rouge{color:#b42318}
+.wf-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.wf-col h4{margin:0 0 6px;font-size:.85rem;color:var(--muted);font-weight:600}
+.wf-c{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:6px;font-size:.86rem}
+.wf-late{border-left:4px solid #b42318}
+.wf-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.wf-h a{font-weight:600;color:var(--ink);text-decoration:none}.wf-h a:hover{text-decoration:underline}
+.wf-d{white-space:nowrap;font-size:.8rem;color:var(--muted)}
+.wf-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;align-items:center}
+.wf-t{font-size:.74rem;padding:1px 7px;border-radius:6px;background:var(--paper);color:var(--muted)}
+.wf-st{background:#fdf2d0;color:#7a5200}.wf-prog{background:#ece8fb;color:#4b3aa8}.wf-dep{background:#fde7e4;color:#9b1c13}.wf-sans{background:#fde7e4;color:#9b1c13}
+.wf-act{margin-left:auto;font-size:.78rem}
+[data-theme="dark"] .wf-st{background:#4a3a10;color:#f3d48a}[data-theme="dark"] .wf-prog{background:#2d2754;color:#c9c0f5}[data-theme="dark"] .wf-dep,[data-theme="dark"] .wf-sans{background:#4a1d19;color:#f5b3ab}[data-theme="dark"] .wf-rouge{color:#ff8a7a}
 
 </style>
 </head>
@@ -663,7 +681,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.23.2", dateVersion: "3 décembre 2026"
+  version: "0.24.0", dateVersion: "3 décembre 2026"
 };
 
 </script>
@@ -2673,7 +2691,7 @@ const ST_BLOCS = [
   ["sqcdp-D", "Délais : écarts et actions"], ["sqcdp-P", "Personnel : écarts et actions"], ["plan", "Plan de la journée"],
   ["kpi", "Indicateurs SQCDP"], ["ecarts", "Écarts à traiter à ce niveau"], ["retours", "Solutions reçues des autres niveaux"],
   ["actions", "Actions dues ou en retard"], ["sujets", "Sujets suivis"], ["charge", "Charge et carnet de commandes"],
-  ["pareto", "Pareto des écarts du mois"], ["apercu", "Vue d'ensemble des niveaux"], ["libre", "Discussion libre"], ["ractions", "Actions de la rencontre"],
+  ["pareto", "Pareto des écarts du mois"], ["apercu", "Vue d'ensemble des niveaux"], ["libre", "Discussion libre"], ["ractions", "Actions de la rencontre"], ["wrike_fenetre", "Fenêtre préventive Wrike (2 semaines)"],
   ["lien", "Lien externe (Wrike, Power BI, SharePoint)"],
   ["ac_recus", "Groupe AC : écarts reçus"], ["recurrences", "Groupe AC : récurrences"], ["a_classer", "Groupe AC : causes à classer"],
   ["projets", "Groupe AC : projets"], ["procedures", "Groupe AC : procédures à déployer"], ["postmortems", "Projets à risque et post-mortems"]
@@ -2950,6 +2968,89 @@ document.addEventListener("click", async ev => {
     else if (a.dataset.act === "o-wrike") await choisirWrike(a.dataset.code);
     else if (a.dataset.act === "o-liste") { ui.listeCachee = !ui.listeCachee; try { localStorage.setItem("dms-liste-cachee", ui.listeCachee ? "1" : ""); } catch (e) {} render(); }
   } catch (err) { alertBox(err.message); }
+});
+
+/* ---------- Fenêtre préventive Wrike : en retard, cette semaine, semaine prochaine ----------
+   Point d'ordre du jour « wrike_fenetre ». Lit les projets Wrike liés à la rencontre (barre d'outils).
+   La programmation est repérée par le titre en attendant un champ « Équipe » dans Wrike. */
+const WF_PROG = /programm|\bprog\b|\bplc\b|\bhmi\b|i\/o|scada/i;
+const WF_CACHE = {};
+const wfLundi = iso => { const d = new Date(iso + "T12:00:00"); const j = (d.getDay() + 6) % 7; d.setDate(d.getDate() - j); return d.toISOString().slice(0, 10); };
+const wfPlus = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+function wfSlot(m) { return `<div class="wf-slot" data-code="${esc(m.code)}"><div class="small muted">Lecture de Wrike…</div></div>`; }
+
+async function wfDonnees(code, forcer) {
+  const ou = Api.rencontreOutils ? await Api.rencontreOutils(code) : { wrike: [] };
+  if (!ou.wrike.length) return { vide: true };
+  const sources = [];
+  for (const s of ou.wrike) {
+    const c = WF_CACHE[s.lien];
+    if (!forcer && c && Date.now() - c.t < 10 * 60e3) { sources.push(c.d); continue; }
+    const d = await Api.wrike(s.lien); WF_CACHE[s.lien] = { t: Date.now(), d }; sources.push(d);
+  }
+  const err = sources.find(d => d.erreur || d.configure === false);
+  if (err && sources.length === 1) return { erreur: err.erreur || "Wrike n'est pas configuré." };
+  const vus = new Set(), taches = [];
+  for (const d of sources) for (const t of d.taches || []) {
+    if (t.groupe !== "Active" || !t.echeance || vus.has(t.lien)) continue; vus.add(t.lien);
+    taches.push({ ...t, projet: t.projet && t.projet !== d.titre ? t.projet : (d.genre === "espace" ? "Sans projet" : d.titre) });
+  }
+  const wd = typeof wdCharger === "function" ? await wdCharger() : [];
+  const bouge = {}; for (const x of wd || []) if (x.lien) bouge[x.lien] = x.jours;
+  return { taches, bouge, lu: sources.map(d => d.lu).filter(Boolean).sort()[0], titres: ou.wrike.map(s => s.nom) };
+}
+
+function wfHtml(code, D) {
+  if (D.vide) return `<div class="empty small">Aucun projet Wrike n'est lié à cette rencontre. Choisissez-le avec « Projets Wrike », en haut de la rencontre.</div>`;
+  if (D.erreur) return `<div class="notice warn small">${esc(D.erreur)}</div>`;
+  const st = ui.wf || (ui.wf = { filtre: "tout", proj: "", prog: false });
+  const auj = isoToday(), lun = wfLundi(auj), finS = wfPlus(lun, 6), finP = wfPlus(lun, 13), vieux = wfPlus(auj, -30);
+  const bande = t => t.echeance < auj ? "r" : t.echeance <= finS ? "s" : t.echeance <= finP ? "p" : null;
+  const prog = t => WF_PROG.test(t.titre || "");
+  let l = D.taches.filter(t => bande(t) && (st.prog || !prog(t)));
+  const vieilles = l.filter(t => t.echeance < vieux).length;
+  l = l.filter(t => t.echeance >= vieux);
+  const projets = [...new Set(l.map(t => t.projet))].sort((a, b) => a.localeCompare(b, "fr"));
+  if (st.proj && !projets.includes(st.proj)) st.proj = "";
+  const v = l.filter(t => !st.proj || t.projet === st.proj).sort((a, b) => a.echeance.localeCompare(b.echeance));
+  const n = k => v.filter(t => bande(t) === k).length, sansResp = v.filter(t => !(t.responsables || []).filter(x => x && x !== "Non nommé").length).length;
+  const COL = [["r", "En retard (30 derniers jours)"], ["s", "Cette semaine"], ["p", "Semaine prochaine"]];
+  const carte = t => { const r = bande(t) === "r", j = r ? Math.round((Date.parse(auj) - Date.parse(t.echeance)) / 864e5) : 0, resp = (t.responsables || []).filter(x => x && x !== "Non nommé"), dep = D.bouge[t.lien];
+    return `<div class="wf-c${r ? " wf-late" : ""}"><div class="wf-h"><a href="${esc(t.lien)}" target="_blank" rel="noopener">${esc(t.titre)}</a><span class="wf-d${r ? " wf-rouge" : ""}">${fmtD(t.echeance)}${r ? " · " + j + " j" : ""}</span></div>
+      <div class="wf-tags"><span class="wf-t">${esc(t.projet)}</span>${!/^(new|in progress|active)$/i.test(t.statut || "") ? `<span class="wf-t wf-st">${esc(t.statut)}</span>` : ""}${prog(t) ? `<span class="wf-t wf-prog">Programmation</span>` : ""}
+      ${dep ? `<span class="wf-t wf-dep" title="Date déplacée depuis la lecture précédente">${dep > 0 ? "Reculée" : "Devancée"} de ${Math.abs(dep)} j</span>` : ""}
+      ${resp.length ? `<span class="wf-t">${esc(resp.join(", "))}</span>` : `<span class="wf-t wf-sans">Sans responsable</span>`}
+      <button type="button" class="o-lien wf-act" data-act="wf-action" data-code="${esc(code)}" data-titre="${esc(t.titre)}" data-projet="${esc(t.projet)}">+ Action</button></div></div>`; };
+  return `<div class="wf" data-code="${esc(code)}">
+    <div class="wf-stats">${[["tout", "À suivre", v.length], ["r", "En retard", n("r")], ["s", "Cette semaine", n("s")], ["p", "Semaine prochaine", n("p")], ["sans", "Sans responsable", sansResp]].map(s =>
+      `<button type="button" class="wf-s" data-act="wf-f" data-f="${s[0]}" aria-pressed="${st.filtre === s[0]}"><span class="small muted">${s[1]}</span><strong class="num${s[0] === "r" && s[2] ? " wf-rouge" : ""}">${s[2]}</strong></button>`).join("")}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0">
+      <select data-wf="proj" aria-label="Projet"><option value="">Tous les projets (${projets.length})</option>${projets.map(p => `<option ${p === st.proj ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
+      <label class="check small"><input type="checkbox" data-wf="prog" ${st.prog ? "checked" : ""}> Montrer la programmation</label>
+      ${vieilles ? `<span class="small muted">+ ${vieilles} tâche(s) en retard depuis plus d'un mois, à valider avec l'équipe</span>` : ""}
+      <span class="small muted" style="margin-left:auto">Lu dans Wrike à ${D.lu ? new Date(D.lu).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" }) : "—"} <button type="button" class="o-lien" data-act="wf-maj" data-code="${esc(code)}">Actualiser</button></span></div>
+    <div class="wf-cols">${COL.filter(c => st.filtre === "tout" || st.filtre === "sans" || st.filtre === c[0]).map(c => { const lc = v.filter(t => bande(t) === c[0] && (st.filtre !== "sans" || !(t.responsables || []).filter(x => x && x !== "Non nommé").length));
+      return `<div class="wf-col"><h4>${c[1]} · ${lc.length}</h4>${lc.map(carte).join("") || `<div class="small muted">Rien</div>`}</div>`; }).join("")}</div></div>`;
+}
+
+async function wfRemplir(slot, forcer) {
+  slot.dataset.ok = "1";
+  try { const D = await wfDonnees(slot.dataset.code, forcer); slot._wf = D; slot.innerHTML = wfHtml(slot.dataset.code, D); }
+  catch (err) { slot.innerHTML = `<div class="notice warn small">Wrike : ${esc(err.message)}</div>`; }
+}
+const wfRedessiner = () => document.querySelectorAll(".wf-slot").forEach(s => { if (s._wf) s.innerHTML = wfHtml(s.dataset.code, s._wf); });
+new MutationObserver(() => document.querySelectorAll(".wf-slot:not([data-ok])").forEach(s => wfRemplir(s))).observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener("click", async ev => {
+  const a = ev.target.closest("[data-act='wf-f'], [data-act='wf-maj'], [data-act='wf-action']"); if (!a) return;
+  if (a.dataset.act === "wf-f") { ui.wf.filtre = a.dataset.f; wfRedessiner(); }
+  else if (a.dataset.act === "wf-maj") { const s = a.closest(".wf-slot"); if (s) { s.innerHTML = `<div class="small muted">Lecture de Wrike…</div>`; wfRemplir(s, true); } }
+  else { await raNew(a.dataset.code, "D"); const t = document.getElementById("rn-t"); if (t) t.value = `${a.dataset.titre} (${a.dataset.projet}) : `; }
+});
+document.addEventListener("change", ev => {
+  const e = ev.target.closest("[data-wf]"); if (!e) return;
+  ui.wf = ui.wf || { filtre: "tout", proj: "", prog: false };
+  if (e.dataset.wf === "proj") ui.wf.proj = e.value; else ui.wf.prog = e.checked;
+  wfRedessiner();
 });
 
 </script>
@@ -3313,6 +3414,7 @@ function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd, ced
   if (String(b).startsWith("sst_")) return typeof sstBloc === "function" ? sstBloc(b, sst) : "";
   if (typeof AC_BLOCS !== "undefined" && AC_BLOCS.includes(b)) return acBloc(b, ac);
   if (b === "ractions") return ractPoint(null, m, ractions, ecarts);
+  if (b === "wrike_fenetre") return typeof wfSlot === "function" ? wfSlot(m) : "";
   if (b === "postmortems") return typeof pmBloc === "function" ? pmBloc(pm) : "";
   const depts = t.strate === 1 ? [t.dept] : t.strate === 2 ? t.depts : deptsActifs();
   const scope = ecarts.filter(e => inTeamScope(e, t));
