@@ -634,6 +634,12 @@ body.mode-tableau .run-bar{border-radius:0 0 12px 12px}
 .sante-rs{min-width:320px}
 .sante-r{display:grid;grid-template-columns:minmax(140px,1fr) 30px 90px 90px;gap:8px;align-items:baseline;padding:2px 0}
 .seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
+/* Écrans larges (plus de 1800 px) : la rencontre en colonne centrée, la croix et les KPI répartis */
+@media (min-width:1800px){
+  .layout-meet > section{width:100%;max-width:1600px;justify-self:center}
+  .cx-liste{grid-template-columns:repeat(auto-fit,minmax(230px,320px));justify-content:center}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(260px,400px))}
+}
 
 </style>
 </head>
@@ -657,7 +663,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.23.1", dateVersion: "3 décembre 2026"
+  version: "0.23.2", dateVersion: "3 décembre 2026"
 };
 
 </script>
