@@ -681,7 +681,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.24.0", dateVersion: "3 décembre 2026"
+  version: "0.25.0", dateVersion: "4 décembre 2026"
 };
 
 </script>
@@ -696,7 +696,7 @@ function supabaseApi(cfg) {
   const ok = ({ data, error }) => { if (error) throw new Error(error.message || "Erreur Supabase"); return data; };
   const rpc = async (fn, args) => ok(await sb.rpc(fn, args || {}));
   const mapE = r => ({ id: r.id, no: r.no, dateEcart: r.date_ecart, equipeOrigine: r.equipe_origine, equipeCourante: r.equipe_courante, strateCourante: r.strate_courante, dept: r.dept, cat: r.cat, typeId: r.type_id, type: r.type, titre: r.titre, poste: r.poste, noFab: r.no_fab, minutes: r.minutes, cout: Number(r.cout) || 0, description: r.description, statut: r.statut, cause: r.cause, causeDetail: r.cause_detail, solution: r.solution, strateReglement: r.strate_reglement, dateReglement: r.date_reglement, procedureModifiee: r.procedure_modifiee, procedureNom: r.procedure_nom, dateRetourLu: r.date_retour_lu, ageJours: r.age_jours, nbActions: r.nb_actions, nbActionsOuvertes: r.nb_actions_ouvertes, collaborateurs: r.collaborateurs || [], etiquettes: r.etiquettes || [], nbPieces: r.nb_pieces || 0, archive: !!r.archive,
-    causeTypeId: r.cause_type_id || null, causeType: r.cause_type || null, recidiveDe: r.recidive_de || null, nbRecidives: r.nb_recidives || 0, procedureDeployeeLe: r.procedure_deployee_le || null, nbCommentaires: r.nb_commentaires || 0, nbTransferts: r.nb_transferts || 0, mien: !!r.mien, grave: !!r.grave, joursNiveau: r.jours_niveau == null ? null : r.jours_niveau, enAttente: !!r.en_attente, essai: !!r.demo });
+    causeTypeId: r.cause_type_id || null, causeType: r.cause_type || null, recidiveDe: r.recidive_de || null, nbRecidives: r.nb_recidives || 0, procedureDeployeeLe: r.procedure_deployee_le || null, nbCommentaires: r.nb_commentaires || 0, nbTransferts: r.nb_transferts || 0, mien: !!r.mien, grave: !!r.grave, jours: r.jours == null ? null : Number(r.jours), joursNiveau: r.jours_niveau == null ? null : r.jours_niveau, enAttente: !!r.en_attente, essai: !!r.demo });
   const mapA = r => ({ id: r.id, ecartId: r.ecart_id, sujetId: r.sujet_id, horizon: r.horizon, texte: r.texte, responsable: r.responsable, responsableId: r.responsable_id, resultat: r.resultat, echeance: r.echeance, statut: r.statut, noEcart: r.no_ecart, dept: r.dept, enRetard: r.en_retard });
   const mapS = r => ({ id: r.id, rencontre: r.rencontre, titre: r.titre, responsable: r.responsable, statut: r.statut, prochaineRevue: r.prochaine_revue, notes: r.notes || [] });
   const mapT = r => ({ id: r.id, rencontre: r.rencontre, debut: r.debut, dureeMin: r.duree_min, decisions: r.decisions, animeePar: r.animee_par });
@@ -799,6 +799,7 @@ function supabaseApi(cfg) {
     verifierEscalades: () => rpc("verifier_escalades"),
     parametresEscalade: () => rpc("parametres_escalade"),
     majEscalade: d => rpc("maj_escalade", { p: d }),
+    majDepartementUnite: (code, unite) => rpc("maj_departement_unite", { p_code: code, p_unite: unite }),
     rencontreOutils: code => rpc("rencontre_outils", { p_code: code }),
     lierWrike: (code, ids) => rpc("lier_wrike", { p_code: code, p_ids: ids }),
     majWrikeSuivi: d => rpc("maj_wrike_suivi", { p: d }),
@@ -2192,7 +2193,7 @@ function acRecus(ac) {
   const carte = d => { const e = eOf(d.ecartId) || { no: "E-" + String(d.ecartId).padStart(5, "0"), titre: "" };
     return `<div class="ac-dm" data-st="${d.statut}"><div class="row between" style="gap:8px;align-items:flex-start"><div>
       <button class="lien-act" type="button" data-act="detail" data-id="${d.ecartId}"><strong>${esc(e.no)}</strong></button> · ${esc(e.titre || "")}
-      <div class="small muted">${e.dept ? esc(deptNom(e.dept)) + " · " : ""}${e.minutes ? e.minutes + " min · " : ""}${e.cout ? Math.round(e.cout).toLocaleString("fr-CA") + " $ · " : ""}${e.causeType ? esc(e.causeType) + " · " : ""}${e.nbRecidives ? e.nbRecidives + " récidive(s) · " : ""}envoyé par ${esc(d.par || "")}, ${fmtD(String(d.le).slice(0, 10))}</div>
+      <div class="small muted">${e.dept ? esc(deptNom(e.dept)) + " · " : ""}${e.jours ? fmtJ(e.jours) + " · " : e.minutes ? e.minutes + " min · " : ""}${e.cout ? Math.round(e.cout).toLocaleString("fr-CA") + " $ · " : ""}${e.causeType ? esc(e.causeType) + " · " : ""}${e.nbRecidives ? e.nbRecidives + " récidive(s) · " : ""}envoyé par ${esc(d.par || "")}, ${fmtD(String(d.le).slice(0, 10))}</div>
       <div class="small" style="margin-top:3px"><strong>Pourquoi :</strong> ${esc(d.motif)}</div>
       ${d.statut === "projet" ? `<div class="small">→ Projet <button class="lien-act" type="button" data-act="ac-a3" data-id="${d.projetId}">« ${esc(d.projet || "")} »</button></div>` : d.statut === "refusee" ? `<div class="small muted">Non retenu : ${esc(d.decision || "")}</div>` : ""}</div>
       ${d.statut === "recue" ? `<div class="row" style="gap:6px"><button class="btn small primary" type="button" data-act="ac-dec-projet" data-id="${d.id}">En faire un projet</button><button class="btn small" type="button" data-act="ac-dec-non" data-id="${d.id}">Ne pas retenir</button></div>` : ""}</div></div>`; };
@@ -2501,7 +2502,7 @@ function pmCarte(p) {
     <div class="row between" style="gap:8px;align-items:flex-start"><div><h3 style="margin:0">Projet ${esc(p.noProjet)} · ${esc(p.titre)} ${pill}</h3>
       <div class="lec-chips">${[p.client, p.dept ? deptNom(p.dept) : "", p.responsable ? "Responsable : " + p.responsable : ""].filter(Boolean).map(c => `<span class="lec-chip">${esc(c)}</span>`).join("")}</div></div>
       <button class="btn small" type="button" data-act="l-pm-open" data-id="${p.id}">Ouvrir</button></div>
-    <div class="row small" style="gap:14px;margin-top:6px"><span><strong>${p.nbEcarts}</strong> écart(s)</span><span><strong>${p.heures}</strong> h perdues</span><span><strong>${argent(p.cout)}</strong> en coûts directs</span><span><strong>${p.nbLecons}</strong> leçon(s)</span></div>
+    <div class="row small" style="gap:14px;margin-top:6px"><span><strong>${p.nbEcarts}</strong> écart(s)</span><span><strong>${p.heures}</strong> h perdues</span>${Number(p.jours) ? `<span><strong>${nf(Number(p.jours))}</strong> jour(s) perdu(s)</span>` : ""}<span><strong>${argent(p.cout)}</strong> en coûts directs</span><span><strong>${p.nbLecons}</strong> leçon(s)</span></div>
     ${p.mal ? `<p style="margin:6px 0 0"><strong>Ce qui a mal fonctionné :</strong> ${esc(p.mal.slice(0, 220))}${p.mal.length > 220 ? "…" : ""}</p>` : ""}
     ${p.actionsFutures ? `<p style="margin:4px 0 0"><strong>Au prochain projet :</strong> ${esc(p.actionsFutures.slice(0, 220))}${p.actionsFutures.length > 220 ? "…" : ""}</p>` : ""}
   </article>`;
@@ -2512,7 +2513,7 @@ function pmRisque(P) {
   return `<div class="card" style="margin-bottom:14px"><h3>Projets avec des écarts répétés (90 derniers jours)</h3>
     <p class="small muted" style="margin:2px 0 8px">Deux écarts ou plus sur le même numéro de projet ou de FAB. Un post-mortem évite de les revivre au prochain projet.</p>
     <div class="scroll"><table class="t"><thead><tr><th>Projet ou FAB</th><th class="num">Écarts</th><th class="num">Ouverts</th><th class="num">Heures</th><th class="num">Coûts</th><th></th></tr></thead><tbody>
-    ${r.map(x => `<tr><td>${esc(x.ref)}</td><td class="num">${x.nb}</td><td class="num">${x.ouverts}</td><td class="num">${x.heures}</td><td class="num">${argent(x.cout)}</td>
+    ${r.map(x => `<tr><td>${esc(x.ref)}</td><td class="num">${x.nb}</td><td class="num">${x.ouverts}</td><td class="num">${x.heures}${Number(x.jours) ? ` h · ${nf(Number(x.jours))} j` : ""}</td><td class="num">${argent(x.cout)}</td>
       <td>${x.postmortemId ? `<button class="btn small" type="button" data-act="l-pm-open" data-id="${x.postmortemId}">Voir le post-mortem</button>` : P.peutModifier ? `<button class="btn small" type="button" data-act="l-pm-new" data-ref="${esc(x.ref)}">Créer le post-mortem</button>` : ""}</td></tr>`).join("")}
     </tbody></table></div></div>`;
 }
@@ -2542,8 +2543,8 @@ async function pmForm(p, pre) {
     <label for="pm-s">Statut<select id="pm-s">${opt(PM_STATUTS, v.statut)}</select></label>
     <datalist id="dl-pers-pm">${(REF.personnes || []).map(x => `<option value="${esc(x.nom)}">`).join("")}</datalist>
     ${p ? `<div class="full"><strong>Écarts du projet (${ecarts.length})</strong> <span class="small muted">· réunis automatiquement par numéro de projet ou de FAB</span>
-      ${ecarts.length ? `<div class="scroll" style="max-height:220px"><table class="t" style="margin-top:4px"><thead><tr><th>Écart</th><th>Date</th><th>Type</th><th>Ce qui s'est passé</th><th class="num">Min</th><th>Statut</th></tr></thead><tbody>
-        ${ecarts.map(e => `<tr><td><button class="lien-act" type="button" data-act="detail" data-id="${e.id}">${esc(e.no)}</button></td><td class="small">${fmtD(e.date)}</td><td class="small">${esc((e.cat ? e.cat + " · " : "") + (e.type || ""))}</td><td class="small">${esc(e.description || "")}</td><td class="num">${e.minutes || 0}</td><td class="small">${esc(e.statut)}</td></tr>`).join("")}
+      ${ecarts.length ? `<div class="scroll" style="max-height:220px"><table class="t" style="margin-top:4px"><thead><tr><th>Écart</th><th>Date</th><th>Type</th><th>Ce qui s'est passé</th><th class="num">Pertes</th><th>Statut</th></tr></thead><tbody>
+        ${ecarts.map(e => `<tr><td><button class="lien-act" type="button" data-act="detail" data-id="${e.id}">${esc(e.no)}</button></td><td class="small">${fmtD(e.date)}</td><td class="small">${esc((e.cat ? e.cat + " · " : "") + (e.type || ""))}</td><td class="small">${esc(e.description || "")}</td><td class="num">${e.jours != null ? nf(Number(e.jours)) + " j" : (e.minutes || 0) + " min"}</td><td class="small">${esc(e.statut)}</td></tr>`).join("")}
         </tbody></table></div>` : `<div class="small muted">Aucun écart inscrit avec ce numéro. Ajoutez les numéros de FAB du projet ci-dessus.</div>`}</div>` : ""}
     <label class="full" for="pm-re">Résumé du projet<textarea id="pm-re" rows="2" maxlength="1500" ${peut ? "" : "readonly"}>${esc(v.resume || "")}</textarea></label>
     <label class="full" for="pm-b">Ce qui a bien fonctionné (à refaire)${ta("pm-b", "bien", 3)}</label>
@@ -3251,7 +3252,13 @@ const deptNom = c => (REF.departements.find(d => d.code === c) || {}).nom || "Di
 const myTeams = () => ME.equipes || [];
 const myDepts = () => { const t = myTeams().map(eq).filter(Boolean); if (t.some(x => x.strate >= 3)) return deptsActifs(); return [...new Set(t.flatMap(x => x.depts || [x.dept]))]; };
 const inTeamScope = (e, t) => t.strate === 1 ? e.equipeOrigine === t.code : t.strate === 2 ? t.depts.includes(e.dept) : true;
-const sev = e => { const h = e.minutes / 60; if (e.cat === "S" || h >= 4 || e.cout >= 2000) return 3; if (h >= 1 || e.cout >= 500) return 2; return 1; };
+const sev = e => { const h = e.minutes / 60, j = e.jours || 0; if (e.cat === "S" || h >= 4 || j >= 5 || e.cout >= 2000) return 3; if (h >= 1 || j >= 1 || e.cout >= 500) return 2; return 1; };
+/* Unité des pertes : minutes (par défaut) ou jours de retard (Vision), réglée par département dans Administration */
+const deptJours = c => ((REF.departements || []).find(d => d.code === c) || {}).unite === "jour";
+const enJours = e => e.jours != null;
+const fmtJ = j => nf(j, j % 1 ? 1 : 0) + (j > 1 ? " jours" : " jour");
+const perteTxt = e => enJours(e) ? fmtJ(e.jours) + (e.jours > 1 ? " perdus" : " perdu") : e.minutes + " min perdues";
+const perteCourt = e => enJours(e) ? nf(e.jours, e.jours % 1 ? 1 : 0) + " j" : e.minutes + " min";
 const ROUTES_CACHEES = ["projet", "structure"];
 const ROUTES_SST = ["sst", "gemba"];
 const route = () => { const h = location.hash.slice(1); const sst = typeof ME !== "undefined" && ME && ME.profil === "sst";
@@ -3498,18 +3505,18 @@ function surveillanceHtml(t, ecarts, L) {
 }
 function ecartCard(e, withActs) { const t = eq(e.equipeCourante);
   return `<div class="ecart sev${sev(e)}"><div class="stripe"></div><div class="body"><div class="row" style="gap:8px"><span class="sq">${e.cat}</span><span class="title">${esc(e.titre)}</span>${e.equipeCourante !== e.equipeOrigine ? `<span class="pill lvl">Escaladé depuis ${esc(eq(e.equipeOrigine).nom)}</span>` : ""}${alertesEcart(e)}</div>
-  <div class="meta"><span>${e.no}</span><span>${fmtD(e.dateEcart)} (${e.ageJours} j)</span><span class="num">${e.minutes} min perdues</span>${e.cout ? `<span class="num">${e.cout.toLocaleString("fr-CA")} $</span>` : ""}<span>${esc(deptNom(e.dept))}</span>${e.nbActionsOuvertes ? `<span>${e.nbActionsOuvertes} action(s) ouverte(s)</span>` : ""}${e.recidiveDe ? `<span class="pill bad">Récidive</span>` : ""}${e.nbRecidives ? `<span class="pill bad">${e.nbRecidives} récidive(s)</span>` : ""}${e.nbCommentaires ? `<span>💬 ${e.nbCommentaires}</span>` : ""}</div>
+  <div class="meta"><span>${e.no}</span><span>${fmtD(e.dateEcart)} (${e.ageJours} j)</span><span class="num">${perteTxt(e)}</span>${e.cout ? `<span class="num">${e.cout.toLocaleString("fr-CA")} $</span>` : ""}<span>${esc(deptNom(e.dept))}</span>${e.nbActionsOuvertes ? `<span>${e.nbActionsOuvertes} action(s) ouverte(s)</span>` : ""}${e.recidiveDe ? `<span class="pill bad">Récidive</span>` : ""}${e.nbRecidives ? `<span class="pill bad">${e.nbRecidives} récidive(s)</span>` : ""}${e.nbCommentaires ? `<span>💬 ${e.nbCommentaires}</span>` : ""}</div>
   <div class="small" style="margin-top:3px">${esc(e.description)}</div></div>
   <div class="acts">${withActs && e.statut === "Ouvert" ? `<button class="btn small primary" data-act="regler" data-id="${e.id}" type="button">Régler à ce niveau</button>${t.parent ? `<button class="btn small" data-act="escalader" data-id="${e.id}" type="button">Escalader au T${t.strate + 1}</button>` : ""}${!(e.nbTransferts > 0) && REF.equipes.some(x => x.strate === t.strate && x.code !== t.code && x.actif !== false && x.code !== "AC") ? `<button class="btn small" data-act="transferer" data-id="${e.id}" type="button">Transférer</button>` : ""}` : ""}<button class="btn small" data-act="detail" data-id="${e.id}" type="button">Ouvrir</button></div></div>`; }
 function actionsTable(list) {
   return `<div class="scroll"><table class="t"><thead><tr><th>Action</th><th>Horizon</th><th>Responsable</th><th>Échéance</th><th>Statut</th><th>Écart</th></tr></thead><tbody>${list.map(a => `<tr><td>${a.ecartId ? `<button type="button" class="lien-act" data-act="ouvrir-action" data-ecart="${a.ecartId}" data-id="${a.id}" title="Ouvrir l'écart et cette action">${esc(a.texte)}</button>` : esc(a.texte)}${a.resultat ? `<div class="small muted">${esc(a.resultat)}</div>` : ""}</td><td><span class="pill neutral">${a.horizon}</span></td><td>${esc(a.responsable)}</td><td class="num">${a.enRetard ? `<span class="pill bad">${fmtD(a.echeance)} · en retard</span>` : fmtD(a.echeance)}</td><td>${a.statut === "Fait" ? `<span class="pill ok">Fait</span>` : `<select data-act="act-statut" data-id="${a.id}" aria-label="Statut de l'action">${["AFaire", "EnCours", "Fait"].map(s => `<option value="${s}" ${a.statut === s ? "selected" : ""}>${ASTATUT[s]}</option>`).join("")}</select>`}</td><td>${a.ecartId ? `<button class="btn small" data-act="detail" data-id="${a.ecartId}" type="button">${a.noEcart}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function paretoBars(list, mesure, max) {
-  const agg = {}; list.forEach(e => { const a = agg[e.type] = agg[e.type] || { cat: e.cat, n: 0, h: 0, c: 0 }; a.n++; a.h += e.minutes / 60; a.c += e.cout; });
-  const arr = Object.entries(agg).map(([k, a]) => ({ k, cat: a.cat, v: mesure === "nombre" ? a.n : mesure === "cout" ? a.c : a.h })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, max || 99);
+  const agg = {}; list.forEach(e => { const a = agg[e.type] = agg[e.type] || { cat: e.cat, n: 0, h: 0, c: 0, j: 0 }; a.n++; a.h += e.minutes / 60; a.c += e.cout; a.j += e.jours || 0; });
+  const arr = Object.entries(agg).map(([k, a]) => ({ k, cat: a.cat, v: mesure === "nombre" ? a.n : mesure === "cout" ? a.c : mesure === "jours" ? a.j : a.h })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, max || 99);
   const tot = arr.reduce((s, x) => s + x.v, 0); if (!tot) return `<div class="empty">Aucune donnée pour cette période.</div>`;
-  const mx = arr[0].v, u = mesure === "nombre" ? "" : mesure === "cout" ? " $" : " h"; let cum = 0;
-  return `<div class="bars">${arr.map(x => { const avant = cum; cum += x.v; return `<div class="bar ${avant / tot < 0.8 ? "vital" : ""}"><span><span class="sq" style="width:18px;height:18px;font-size:.75rem">${x.cat}</span> ${esc(x.k)}</span><span class="track"><span class="fill" style="width:${(x.v / mx * 100).toFixed(1)}%"></span></span><span class="num" style="text-align:right">${nf(x.v, mesure === "heures" ? 1 : 0)}${u}</span><span class="num muted" style="text-align:right">${Math.round(cum / tot * 100)} %</span></div>`; }).join("")}</div><div class="legend" style="margin-top:8px"><span>Barres foncées : les types qui font 80 % du total, à attaquer en premier.</span><span>Dernière colonne : pourcentage cumulé.</span></div>`;
+  const mx = arr[0].v, u = mesure === "nombre" ? "" : mesure === "cout" ? " $" : mesure === "jours" ? " j" : " h"; let cum = 0;
+  return `<div class="bars">${arr.map(x => { const avant = cum; cum += x.v; return `<div class="bar ${avant / tot < 0.8 ? "vital" : ""}"><span><span class="sq" style="width:18px;height:18px;font-size:.75rem">${x.cat}</span> ${esc(x.k)}</span><span class="track"><span class="fill" style="width:${(x.v / mx * 100).toFixed(1)}%"></span></span><span class="num" style="text-align:right">${nf(x.v, mesure === "heures" || mesure === "jours" ? 1 : 0)}${u}</span><span class="num muted" style="text-align:right">${Math.round(cum / tot * 100)} %</span></div>`; }).join("")}</div><div class="legend" style="margin-top:8px"><span>Barres foncées : les types qui font 80 % du total, à attaquer en premier.</span><span>Dernière colonne : pourcentage cumulé.</span></div>`;
 }
 const statutPill = e => `<span class="pill ${e.statut === "Ferme" ? "ok" : e.statut === "RetourT1" ? "warn" : "neutral"}">${STATUT[e.statut]}</span>`;
 const opt = (pairs, v) => pairs.map(([k, l]) => `<option value="${esc(k)}" ${String(v) === String(k) ? "selected" : ""}>${esc(l)}</option>`).join("");
@@ -3565,8 +3572,8 @@ async function vEcarts() {
   <select id="fe-cat" aria-label="Catégorie">${opt([["", "Toutes les catégories"], ...REF.categories.map(c => [c.code, c.code + " · " + c.nom])], f.cat)}</select>
   ${typeof filtresArchives === "function" ? filtresArchives(f) : ""}
   <input id="fe-q" type="search" placeholder="Chercher : no, type, projet, FAB" value="${esc(f.q)}" aria-label="Recherche"><span class="muted small">${list.length} écart(s)</span></div>
-  <div class="card scroll" style="padding:0">${list.length ? `<table class="t"><thead><tr><th>No</th><th>Date</th><th></th><th>Titre</th><th>Département</th><th>Strate</th><th>Statut</th><th>Min perdues</th><th>Coût</th><th>Cause</th></tr></thead><tbody>
-  ${list.map(e => `<tr class="click" data-act="detail" data-id="${e.id}"><td class="num">${e.no}</td><td class="num">${fmtD(e.dateEcart)}</td><td><span class="sq">${e.cat}</span></td><td>${esc(e.titre)}${e.nbPieces ? ` <span class="small muted" title="${e.nbPieces} pièce(s) jointe(s)">📎${e.nbPieces}</span>` : ""}${(e.etiquettes || []).length ? `<div>${chipsEtiq(e.etiquettes, true)}</div>` : ""}</td><td>${esc(deptNom(e.dept))}</td><td><span class="pill lvl">T${e.strateCourante}</span></td><td>${statutPill(e)}</td><td class="num">${e.minutes}</td><td class="num">${e.cout ? e.cout.toLocaleString("fr-CA") + " $" : ""}</td><td>${esc(e.cause || "")}</td></tr>`).join("")}</tbody></table>` : `<div class="empty" style="margin:14px">Aucun écart ne correspond aux filtres.</div>`}</div>`;
+  <div class="card scroll" style="padding:0">${list.length ? `<table class="t"><thead><tr><th>No</th><th>Date</th><th></th><th>Titre</th><th>Département</th><th>Strate</th><th>Statut</th><th>Pertes</th><th>Coût</th><th>Cause</th></tr></thead><tbody>
+  ${list.map(e => `<tr class="click" data-act="detail" data-id="${e.id}"><td class="num">${e.no}</td><td class="num">${fmtD(e.dateEcart)}</td><td><span class="sq">${e.cat}</span></td><td>${esc(e.titre)}${e.nbPieces ? ` <span class="small muted" title="${e.nbPieces} pièce(s) jointe(s)">📎${e.nbPieces}</span>` : ""}${(e.etiquettes || []).length ? `<div>${chipsEtiq(e.etiquettes, true)}</div>` : ""}</td><td>${esc(deptNom(e.dept))}</td><td><span class="pill lvl">T${e.strateCourante}</span></td><td>${statutPill(e)}</td><td class="num">${perteCourt(e)}</td><td class="num">${e.cout ? e.cout.toLocaleString("fr-CA") + " $" : ""}</td><td>${esc(e.cause || "")}</td></tr>`).join("")}</tbody></table>` : `<div class="empty" style="margin:14px">Aucun écart ne correspond aux filtres.</div>`}</div>`;
 }
 
 /* ---------- Actions ---------- */
@@ -3586,20 +3593,21 @@ async function vTableaux() {
   const dep = ui.tbDept; const depuis = isoPlus(-ui.tbJours);
   const [ecarts, kpi] = await Promise.all([Api.ecarts({ dept: dep }), Api.kpi(dep)]);
   const per = ecarts.filter(e => e.dateEcart >= depuis), open = ecarts.filter(e => e.statut !== "Ferme");
-  const h = per.reduce((s, e) => s + e.minutes, 0) / 60, c = per.reduce((s, e) => s + e.cout, 0);
+  const h = per.reduce((s, e) => s + e.minutes, 0) / 60, c = per.reduce((s, e) => s + e.cout, 0), jj = per.reduce((s, e) => s + (e.jours || 0), 0);
+  const depJ = REF.departements.filter(d => d.unite === "jour" && (dep ? d.code === dep : deptsActifs().includes(d.code))), seulJours = !!dep && deptJours(dep);
   const buckets = [["0 à 2 jours", 0, 2], ["3 à 7 jours", 3, 7], ["8 à 14 jours", 8, 14], ["15 jours et plus", 15, 1e9]].map(([l, a, b]) => [l, open.filter(e => e.ageJours >= a && e.ageJours <= b).length]);
   const regles = ecarts.filter(e => e.dateReglement); const delai = [1, 2, 3, 4].map(n => { const r = regles.filter(e => e.strateReglement === n); return [n, r.length, r.length ? r.reduce((s, e) => s + days(e.dateEcart, e.dateReglement), 0) / r.length : null]; });
-  const byDept = REF.departements.filter(d => dep ? d.code === dep : deptsActifs().includes(d.code)).map(d => [d.nom, per.filter(e => e.dept === d.code).reduce((s, e) => s + e.minutes, 0) / 60, per.filter(e => e.dept === d.code).length]);
-  const mxD = Math.max(1, ...byDept.map(x => x[1])); const procs = ecarts.filter(e => e.procedureModifiee);
+  const byDept = REF.departements.filter(d => dep ? d.code === dep : deptsActifs().includes(d.code)).map(d => d.unite === "jour" ? [d.nom, per.filter(e => e.dept === d.code).reduce((s, e) => s + (e.jours || 0), 0), per.filter(e => e.dept === d.code).length, "j"] : [d.nom, per.filter(e => e.dept === d.code).reduce((s, e) => s + e.minutes, 0) / 60, per.filter(e => e.dept === d.code).length, "h"]);
+  const mxD = Math.max(1, ...byDept.filter(x => x[3] === "h").map(x => x[1])), mxJ = Math.max(1, ...byDept.filter(x => x[3] === "j").map(x => x[1])); const procs = ecarts.filter(e => e.procedureModifiee);
   return `<div class="row between"><div class="row"><h2>Tableaux de bord</h2>${typeof ongletsTB === "function" ? ongletsTB() : ""}</div><button class="btn" data-act="csv" type="button">Exporter les écarts (CSV)</button></div>
   <div class="filters"><select id="tb-dept" aria-label="Département">${opt([["", "Tous les départements"], ...REF.departements.map(d => [d.code, d.nom])], dep)}</select>
   <select id="tb-jours" aria-label="Période">${opt([[7, "7 derniers jours"], [28, "4 dernières semaines"], [90, "90 derniers jours"]], ui.tbJours)}</select>
-  <select id="tb-mesure" aria-label="Mesure du Pareto">${opt([["heures", "Pareto en heures perdues"], ["cout", "Pareto en coût ($)"], ["nombre", "Pareto en nombre d'écarts"]], ui.tbMesure)}</select></div>
-  <div class="kpis" style="margin-bottom:14px"><div class="kpi"><div class="k-l">Écarts documentés</div><div class="k-v num">${per.length}</div></div><div class="kpi"><div class="k-l">Heures perdues</div><div class="k-v num">${nf(h)} h</div></div><div class="kpi"><div class="k-l">Coût direct</div><div class="k-v num">${c.toLocaleString("fr-CA")} $</div></div><div class="kpi ${open.length > 10 ? "warn" : ""}"><div class="k-l">Écarts non fermés</div><div class="k-v num">${open.length}</div></div></div>
+  <select id="tb-mesure" aria-label="Mesure du Pareto">${opt([["heures", "Pareto en heures perdues"], ["cout", "Pareto en coût ($)"], ["nombre", "Pareto en nombre d'écarts"]].concat(depJ.length ? [["jours", "Pareto en jours perdus"]] : []), ui.tbMesure)}</select></div>
+  <div class="kpis" style="margin-bottom:14px"><div class="kpi"><div class="k-l">Écarts documentés</div><div class="k-v num">${per.length}</div></div>${seulJours ? "" : `<div class="kpi"><div class="k-l">Heures perdues</div><div class="k-v num">${nf(h)} h</div></div>`}${depJ.length ? `<div class="kpi"><div class="k-l">Jours perdus (${esc(depJ.map(d => d.nom).join(", "))})</div><div class="k-v num">${nf(jj)} j</div></div>` : ""}<div class="kpi"><div class="k-l">Coût direct</div><div class="k-v num">${c.toLocaleString("fr-CA")} $</div></div><div class="kpi ${open.length > 10 ? "warn" : ""}"><div class="k-l">Écarts non fermés</div><div class="k-v num">${open.length}</div></div></div>
   <div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:8px">Indicateurs SQCDP</h3>${kpiTiles(kpi, !dep)}</div>
   ${typeof slotCroix === "function" ? `<div class="card" style="margin-bottom:14px">${slotCroix(dep ? [dep] : deptsActifs(), null, true)}</div>` : ""}
   <div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:8px">Pareto par type d'écart</h3>${paretoBars(per, ui.tbMesure)}</div>
-  <div class="two"><div class="card"><h3 style="margin-bottom:8px">Heures perdues par département</h3><div class="bars">${byDept.map(([d, hh, n]) => `<div class="bar" style="grid-template-columns:100px 1fr 70px 80px"><span>${esc(d)}</span><span class="track"><span class="fill" style="width:${(hh / mxD * 100).toFixed(1)}%"></span></span><span class="num" style="text-align:right">${nf(hh)} h</span><span class="num muted" style="text-align:right">${n} écart(s)</span></div>`).join("")}</div></div>
+  <div class="two"><div class="card"><h3 style="margin-bottom:8px">Pertes par département</h3><div class="bars">${byDept.map(([d, hh, n, u]) => `<div class="bar" style="grid-template-columns:100px 1fr 70px 80px"><span>${esc(d)}</span><span class="track"><span class="fill" style="width:${(hh / (u === "j" ? mxJ : mxD) * 100).toFixed(1)}%"></span></span><span class="num" style="text-align:right">${nf(hh)} ${u}</span><span class="num muted" style="text-align:right">${n} écart(s)</span></div>`).join("")}</div></div>
   <div class="card"><h3 style="margin-bottom:8px">Âge des écarts non fermés</h3><table class="t"><tbody>${buckets.map(([l, n]) => `<tr><td>${l}</td><td class="num" style="text-align:right">${n}</td></tr>`).join("")}</tbody></table>
   <h3 style="margin:12px 0 8px">Délai moyen de règlement</h3><table class="t"><thead><tr><th>Réglé au</th><th>Écarts</th><th>Jours en moyenne</th></tr></thead><tbody>${delai.map(([n, k, d]) => `<tr><td><span class="pill lvl">T${n}</span></td><td class="num">${k}</td><td class="num">${nf(d)}</td></tr>`).join("")}</tbody></table></div></div>
   <div class="card" style="margin-top:14px"><h3 style="margin-bottom:8px">Procédures et méthodes EBI modifiées (${procs.length})</h3>${procs.length ? `<table class="t"><thead><tr><th>Procédure</th><th>Écart source</th><th>Réglé au</th></tr></thead><tbody>${procs.map(e => `<tr><td>${esc(e.procedureNom)}</td><td><button class="btn small" data-act="detail" data-id="${e.id}" type="button">${e.no}</button></td><td>T${e.strateReglement} · ${fmtD(e.dateReglement)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Aucune.</div>`}</div>`;
@@ -3614,14 +3622,17 @@ async function vAdmin() {
   const escaH = esca ? `<div class="card" style="margin-top:14px"><h3>Escalade automatique</h3><p class="small muted" style="margin:2px 0 8px">Le niveau supérieur est avisé, une seule fois, quand un écart ouvert dépasse le 2e barème ou attend trop longtemps à son niveau. L'écart reste à son équipe : c'est une alerte, pas un déplacement.</p>
    <form id="f-esca" class="form"><label for="es-min">2e barème : minutes perdues<input id="es-min" type="number" min="1" value="${esca.minutes}"></label><label for="es-cout">2e barème : coût ($)<input id="es-cout" type="number" min="1" value="${esca.cout}"></label>
    <label for="es-d1">Délai au T1 (jours ouvrables)<input id="es-d1" type="number" min="1" value="${esca.delai1}"></label><label for="es-d2">Délai au T2 (jours ouvrables)<input id="es-d2" type="number" min="1" value="${esca.delai2}"></label>
-   <label for="es-d3">Délai au T3 (jours ouvrables)<input id="es-d3" type="number" min="1" value="${esca.delai3}"></label><div></div>
+   <label for="es-d3">Délai au T3 (jours ouvrables)<input id="es-d3" type="number" min="1" value="${esca.delai3}"></label><label for="es-jours">2e barème : jours perdus (départements en jours)<input id="es-jours" type="number" min="1" max="365" value="${esca.jours == null ? 5 : esca.jours}"></label>
    <div id="es-msg" class="full"></div><div class="full row" style="justify-content:flex-end"><button class="btn primary" type="submit">Enregistrer les seuils</button></div></form></div>` : "";
   return `<h2>Administration</h2>
   ${Api.rencontresAdmin ? `<div class="card" style="margin-top:12px"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h3>Structure : rencontres et équipes</h3><p class="small muted" style="margin:2px 0 0">Modifier les points des rencontres, leur ordre, leur durée et leurs liens (Wrike, Power BI), créer une rencontre ou une équipe, changer l'escalade.</p></div><a class="btn primary" href="#structure">Modifier la structure</a></div></div>` : ""}
   ${fic ? `<div style="margin-top:12px">${fic}</div>` : ""}
   <div class="two" style="margin-top:12px"><div class="card"><h3>Barème</h3><p class="small muted">Sous le barème, l'écart se règle sur place sans fiche. L'enregistrement est refusé par le serveur.</p>
    <form id="f-bareme" class="form"><label for="b-min">Minutes perdues (minimum)<input id="b-min" type="number" min="0" value="${b.minutesMin}"></label><label for="b-cout">Coût direct (minimum, $)<input id="b-cout" type="number" min="0" value="${b.coutMin}"></label>
-   <label class="check full" for="b-s"><input type="checkbox" id="b-s" ${b.securiteToujours ? "checked" : ""}>Un écart de sécurité se documente toujours</label><div class="full row" style="justify-content:flex-end"><button class="btn primary" type="submit">Enregistrer le barème</button></div></form></div>
+   <label class="check full" for="b-s"><input type="checkbox" id="b-s" ${b.securiteToujours ? "checked" : ""}>Un écart de sécurité se documente toujours</label><div class="full row" style="justify-content:flex-end"><button class="btn primary" type="submit">Enregistrer le barème</button></div></form>
+   <p class="small muted" style="margin:6px 0 0">Département en jours : 0,5 jour minimum, ou le coût direct.</p>
+   <h3 style="margin-top:14px">Unité des pertes</h3><p class="small muted" style="margin:2px 0 6px">Minutes perdues, ou jours de retard sur l'échéancier. Le changement vaut pour les nouveaux écarts ; ceux déjà documentés gardent leur unité.</p>
+   <table class="t"><tbody>${ref.departements.map(d => `<tr><td>${esc(d.nom)}</td><td><select data-act="dept-unite" data-code="${esc(d.code)}" aria-label="Unité des pertes, ${esc(d.nom)}">${opt([["min", "Minutes"], ["jour", "Jours"]], d.unite || "min")}</select></td></tr>`).join("")}</tbody></table></div>
    <div class="card"><h3>Cascade et escalade</h3><table class="t" style="margin-top:6px"><thead><tr><th>Strate</th><th>Équipe</th><th>Escalade vers</th></tr></thead><tbody>${ref.equipes.map(t => `<tr><td><span class="pill lvl">T${t.strate}</span></td><td>${esc(t.nom)}</td><td>${t.parent ? esc(eq(t.parent).nom) : "Dernier niveau"}</td></tr>`).join("")}</tbody></table></div></div>
   ${escaH}
   <div class="card" style="margin-top:14px"><h3>Types d'écart (liste fermée)</h3><p class="small muted">Désactiver un type le retire du formulaire sans toucher aux écarts déjà documentés.</p>
@@ -3777,7 +3788,7 @@ function openNew(team, cat, pre) {
   <label for="n-type">Type d'écart (liste fermée)<select id="n-type"></select></label>
   <label for="n-poste">Poste, projet ou équipement<input id="n-poste" maxlength="60" placeholder="Ex. Projet 26-130, section 2" required></label>
   <label for="n-fab">No de FAB ou de projet (facultatif)<input id="n-fab" maxlength="20" placeholder="Ex. 14722 ou le numéro du projet"></label>
-  <label for="n-min">Minutes perdues<input id="n-min" type="number" min="0" value="0"></label>
+  <label for="n-min"><span id="n-min-l">Minutes perdues</span><input id="n-min" type="number" min="0" step="1" value="0"></label>
   <label for="n-cout">Coût direct ($)<input id="n-cout" type="number" min="0" value="0"></label>
   <label class="full" for="n-desc">Ce qui s'est passé (140 caractères max.)<input id="n-desc" maxlength="140" placeholder="Un fait observable, pas une opinion" required></label>
   <div class="full"><div class="small muted" style="margin-bottom:3px">Titre généré</div><div class="preview-title" id="n-prev">–</div></div>
@@ -3789,27 +3800,30 @@ function openNew(team, cat, pre) {
   ${ME.admin ? `<label class="check full" for="n-essai"><input type="checkbox" id="n-essai">Écart d'essai (formation) : il s'efface en un clic dans Administration</label>` : ""}
   <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Abandonner l'écart</button><button class="btn primary" type="submit" id="n-save">Enregistrer</button></div></form>`);
   const suite = () => { const cur = suiteActive(); $("#n-suite").innerHTML = `<div class="form">${suiteHtml(eq($("#n-team").value), document.querySelector('input[name="suite"]') ? cur : "caucus", true)}</div>`; majSuite($("#n-save"), true); };
+  const jF = () => { const t = eq($("#n-team").value); return !!t && deptJours(t.dept); };
+  const uniteF = () => { const j = jF(), m = $("#n-min"); if (m.dataset.u !== (j ? "j" : "m")) { m.dataset.u = j ? "j" : "m"; m.value = 0; }
+    $("#n-min-l").textContent = j ? "Jours perdus (retard sur l'échéancier)" : "Minutes perdues"; m.step = j ? "0.5" : "1"; };
   const upd = () => { const cat = $("#n-cat").value, sel = $("#n-type"), cur = sel.value;
     sel.innerHTML = REF.types.filter(t => t.cat === cat && t.actif).map(t => `<option value="${t.id}" ${String(t.id) === cur ? "selected" : ""}>${esc(t.nom)}</option>`).join("");
     const tn = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : ""; $("#n-prev").textContent = tn + " · " + ($("#n-poste").value.trim() || "…");
-    const b = REF.bareme, ok = (cat === "S" && b.securiteToujours) || Number($("#n-min").value) >= b.minutesMin || Number($("#n-cout").value) >= b.coutMin;
-    $("#n-bareme").innerHTML = ok ? `<div class="notice ok">Au barème : l'écart se documente.</div>` : `<div class="notice warn">Sous le barème (${b.minutesMin} min ou ${b.coutMin} $) : réglez-le sur place, sans fiche.</div>`;
+    const b = REF.bareme, ok = (cat === "S" && b.securiteToujours) || (jF() ? Number($("#n-min").value) >= 0.5 : Number($("#n-min").value) >= b.minutesMin) || Number($("#n-cout").value) >= b.coutMin;
+    $("#n-bareme").innerHTML = ok ? `<div class="notice ok">Au barème : l'écart se documente.</div>` : `<div class="notice warn">Sous le barème (${jF() ? "0,5 jour" : b.minutesMin + " min"} ou ${b.coutMin} $) : réglez-le sur place, sans fiche.</div>`;
     $("#n-save").disabled = !ok; };
   ["n-cat", "n-type", "n-poste", "n-min", "n-cout"].forEach(id => document.getElementById(id).addEventListener("input", upd));
-  $("#n-team").addEventListener("change", suite); $("#n-suite").addEventListener("change", () => majSuite($("#n-save"), true));
-  upd(); suite();
+  $("#n-team").addEventListener("change", suite); $("#n-team").addEventListener("change", () => { uniteF(); upd(); }); $("#n-suite").addEventListener("change", () => majSuite($("#n-save"), true));
+  uniteF(); upd(); suite();
   if (pre && pre.desc) $("#n-desc").value = pre.desc;
   if (typeof acNouvelEcart === "function") acNouvelEcart();
   $("#f-new").addEventListener("submit", async ev => { ev.preventDefault();
     try { const det = lireDetails(), tr = det.suite === "transferer"; if (tr) { if (!det.texteTransfert.trim()) throw new Error("Indiquez ce que l'autre équipe doit faire."); det.suite = "caucus"; }
       if (!$("#n-team").value) throw new Error("Choisissez l'équipe où l'écart est survenu.");
-      $("#n-save").disabled = true; const r = await Api.creerEcartComplet(Object.assign({ equipeOrigine: $("#n-team").value, dateEcart: $("#n-date").value, typeId: Number($("#n-type").value), poste: $("#n-poste").value, noFab: $("#n-fab").value.trim() || null, minutes: Number($("#n-min").value) || 0, cout: Number($("#n-cout").value) || 0, description: $("#n-desc").value, essai: !!($("#n-essai") && $("#n-essai").checked) }, det));
+      $("#n-save").disabled = true; const r = await Api.creerEcartComplet(Object.assign({ equipeOrigine: $("#n-team").value, dateEcart: $("#n-date").value, typeId: Number($("#n-type").value), poste: $("#n-poste").value, noFab: $("#n-fab").value.trim() || null, minutes: jF() ? 0 : Number($("#n-min").value) || 0, jours: jF() ? Number($("#n-min").value) || 0 : null, cout: Number($("#n-cout").value) || 0, description: $("#n-desc").value, essai: !!($("#n-essai") && $("#n-essai").checked) }, det));
       const nid = r && typeof r === "object" ? r.id : r; if (nid && tr) await Api.transfererEcart(nid, det.vers, det.texteTransfert); if (nid && pre && pre.onCree) await pre.onCree(nid); if (nid && typeof acApresEnregistrement === "function") await acApresEnregistrement(nid); const errs = nid && typeof apresCreation === "function" ? await apresCreation(nid, "n-msg") : [];
       closeModal(); render(); if (errs.length) alertBox("L'écart est enregistré, mais : " + errs.join(" · ")); } catch (err) { $("#n-save").disabled = false; formErr("n-msg", err.message); } });
 }
 async function openTraiter(id, suite) {
   const e = await Api.ecart(id); const t = eq(e.equipeCourante);
-  modal(`<h2>Traiter au T${t.strate} : ${esc(e.titre)}</h2><p class="small muted" style="margin-top:0">${e.no} · ${fmtD(e.dateEcart)} · ${e.minutes} min perdues${e.cout ? " · " + e.cout.toLocaleString("fr-CA") + " $" : ""} · ${esc(e.description)}</p>
+  modal(`<h2>Traiter au T${t.strate} : ${esc(e.titre)}</h2><p class="small muted" style="margin-top:0">${e.no} · ${fmtD(e.dateEcart)} · ${perteTxt(e)}${e.cout ? " · " + e.cout.toLocaleString("fr-CA") + " $" : ""} · ${esc(e.description)}</p>
   <form id="f-tr" class="form">${detailsHtml(e)}${suiteHtml(t, suite || "regler", false, e)}${e.nbTransferts > 0 && e.statut === "Ouvert" ? `<div class="full small muted">Cet écart a déjà été transféré une fois : pour éviter le ping-pong, il se règle ici ou monte au niveau supérieur, qui tranchera.</div>` : ""}<div class="full" id="t-msg"></div>
   <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="submit" id="t-save">Enregistrer</button></div></form>`);
   $("#f-tr").addEventListener("change", ev => { if (ev.target.name === "suite") majSuite($("#t-save"), false); }); majSuite($("#t-save"), false);
@@ -3820,7 +3834,7 @@ async function openTraiter(id, suite) {
 async function openDetail(id, focusAction) {
   const e = await Api.ecart(id); const t = eq(e.equipeCourante);
   modal(`<div class="row between"><h2>${esc(e.titre)}</h2><span>${e.archive ? `<span class="pill neutral">Archivé</span> ` : ""}${statutPill(e)}</span></div>
-  <div class="meta" style="margin-bottom:10px"><span>${e.no}</span><span><span class="sq">${e.cat}</span> ${esc((REF.categories.find(c => c.code === e.cat) || {}).nom)}</span><span>${esc(deptNom(e.dept))}</span><span>Vu par ${esc(eq(e.equipeOrigine).nom)}</span><span>Maintenant au T${t.strate}</span><span class="num">${e.minutes} min perdues</span>${e.cout ? `<span class="num">${e.cout.toLocaleString("fr-CA")} $</span>` : ""}${e.noFab ? `<span>FAB ${esc(e.noFab)} · <button class="lien-act" type="button" data-act="fab-open" data-fab="${esc(e.noFab)}">fiche</button> · <button class="lien-act" type="button" data-act="fab-new" data-fab="${esc(e.noFab)}" data-ecart="${e.id}" data-dept="${esc(e.dept)}">+ avis</button></span>` : ""}</div>
+  <div class="meta" style="margin-bottom:10px"><span>${e.no}</span><span><span class="sq">${e.cat}</span> ${esc((REF.categories.find(c => c.code === e.cat) || {}).nom)}</span><span>${esc(deptNom(e.dept))}</span><span>Vu par ${esc(eq(e.equipeOrigine).nom)}</span><span>Maintenant au T${t.strate}</span><span class="num">${perteTxt(e)}</span>${e.cout ? `<span class="num">${e.cout.toLocaleString("fr-CA")} $</span>` : ""}${e.noFab ? `<span>FAB ${esc(e.noFab)} · <button class="lien-act" type="button" data-act="fab-open" data-fab="${esc(e.noFab)}">fiche</button> · <button class="lien-act" type="button" data-act="fab-new" data-fab="${esc(e.noFab)}" data-ecart="${e.id}" data-dept="${esc(e.dept)}">+ avis</button></span>` : ""}</div>
   <p style="margin:0 0 10px">${esc(e.description)}</p>
   ${!e.solution && e.cause ? `<div class="small" style="margin:-4px 0 10px"><strong>Cause (6M) :</strong> ${esc(e.cause)}${e.causeDetail ? " · " + esc(e.causeDetail) : ""}</div>` : ""}
   ${typeof acCauseRecidive === "function" ? await acCauseRecidive(e) : ""}
@@ -3835,9 +3849,9 @@ async function openDetail(id, focusAction) {
 }
 async function openCsv() {
   const url = Api.exportCsvUrl(); if (url) { location.href = url; return; }
-  const l = await Api.ecarts({}); const cols = ["no", "date", "departement", "equipe_origine", "strate_courante", "statut", "categorie", "type", "poste_projet", "no_fab", "titre", "minutes_perdues", "cout", "cause_6M", "strate_reglement", "date_reglement", "procedure_modifiee", "procedure", "actions_total", "actions_ouvertes", "description", "etiquettes", "pieces_jointes", "archive"];
+  const l = await Api.ecarts({}); const cols = ["no", "date", "departement", "equipe_origine", "strate_courante", "statut", "categorie", "type", "poste_projet", "no_fab", "titre", "minutes_perdues", "jours_perdus", "cout", "cause_6M", "strate_reglement", "date_reglement", "procedure_modifiee", "procedure", "actions_total", "actions_ouvertes", "description", "etiquettes", "pieces_jointes", "archive"];
   const q = v => { const s = String(v ?? ""); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const csv = [cols.join(","), ...l.map(e => [e.no, e.dateEcart, deptNom(e.dept), eq(e.equipeOrigine).nom, "T" + e.strateCourante, STATUT[e.statut], e.cat, e.type, e.poste, e.noFab, e.titre, e.minutes, e.cout, e.cause, e.strateReglement ? "T" + e.strateReglement : "", e.dateReglement, e.procedureModifiee ? "oui" : "non", e.procedureNom, e.nbActions, e.nbActionsOuvertes, e.description, (e.etiquettes || []).join(" | "), e.nbPieces || 0, e.archive ? "oui" : "non"].map(q).join(","))].join("\n");
+  const csv = [cols.join(","), ...l.map(e => [e.no, e.dateEcart, deptNom(e.dept), eq(e.equipeOrigine).nom, "T" + e.strateCourante, STATUT[e.statut], e.cat, e.type, e.poste, e.noFab, e.titre, e.minutes, e.jours == null ? "" : e.jours, e.cout, e.cause, e.strateReglement ? "T" + e.strateReglement : "", e.dateReglement, e.procedureModifiee ? "oui" : "non", e.procedureNom, e.nbActions, e.nbActionsOuvertes, e.description, (e.etiquettes || []).join(" | "), e.nbPieces || 0, e.archive ? "oui" : "non"].map(q).join(","))].join("\n");
   modal(`<h2>Export des écarts (CSV)</h2><p class="small muted" style="margin-top:0">Une ligne par écart, colonnes structurées. Sur le serveur, ce bouton télécharge directement le fichier.</p><textarea id="csv" readonly style="width:100%;min-height:260px;font-family:ui-monospace,Consolas,monospace;font-size:.78rem;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);padding:8px">${esc(csv)}</textarea><div class="row" style="justify-content:flex-end;margin-top:10px"><span class="small muted" id="csv-msg"></span><button class="btn primary" type="button" data-act="copy-csv">Copier</button><button class="btn" type="button" data-act="close">Fermer</button></div>`);
 }
 async function openSujet(code, id) {
@@ -3914,6 +3928,7 @@ document.addEventListener("change", async ev => {
   const el = ev.target; const id = el.id;
   try {
     if (el.dataset.act === "act-statut") { await Api.majAction(el.dataset.id, { statut: el.value }); render(); return; }
+    if (el.dataset.act === "dept-unite") { await Api.majDepartementUnite(el.dataset.code, el.value); REF = await Api.referentiels(); render(); return; }
     if (el.dataset.act === "type-actif") { await Api.majType(el.dataset.id, { actif: el.checked }); REF = await Api.referentiels(); if (typeof acRefCauses === "function") await acRefCauses(); return; }
     if (el.dataset.act === "kpi-actif") { await Api.majKpiActif(el.dataset.code, el.checked); render(); return; }
     if (el.dataset.act === "cible") { await Api.majCible(el.dataset.code, { cible: Number(el.value) }); return; }
@@ -3927,7 +3942,7 @@ let qTimer = null;
 document.addEventListener("input", ev => { if (ev.target.id !== "fe-q") return; ui.fE.q = ev.target.value; clearTimeout(qTimer);
   qTimer = setTimeout(async () => { const pos = ev.target.selectionStart; await render(); const i = $("#fe-q"); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {} } }, 250); });
 document.addEventListener("submit", async ev => {
-  if (ev.target.id === "f-esca") { ev.preventDefault(); try { await Api.majEscalade({ minutes: $("#es-min").value, cout: $("#es-cout").value, delai1: $("#es-d1").value, delai2: $("#es-d2").value, delai3: $("#es-d3").value }); formErr("es-msg", ""); $("#es-msg").innerHTML = `<div class="notice ok">Seuils enregistrés.</div>`; } catch (err) { formErr("es-msg", err.message); } return; }
+  if (ev.target.id === "f-esca") { ev.preventDefault(); try { await Api.majEscalade({ minutes: $("#es-min").value, cout: $("#es-cout").value, jours: $("#es-jours").value, delai1: $("#es-d1").value, delai2: $("#es-d2").value, delai3: $("#es-d3").value }); formErr("es-msg", ""); $("#es-msg").innerHTML = `<div class="notice ok">Seuils enregistrés.</div>`; } catch (err) { formErr("es-msg", err.message); } return; }
   if (ev.target.id === "f-bareme") { ev.preventDefault(); try { await Api.majBareme({ minutesMin: Number($("#b-min").value), coutMin: Number($("#b-cout").value), securiteToujours: $("#b-s").checked }); REF = await Api.referentiels(); render(); } catch (err) { alertBox(err.message); } }
   if (ev.target.id === "f-pers") { ev.preventDefault(); try { await Api.ajouterPersonne({ nom: $("#np-nom").value, prenom: $("#np-prenom").value, role: $("#np-role").value, email: $("#np-mail").value, admin: $("#np-admin").checked, profil: ($("#np-profil") || {}).value || "complet", equipes: [...document.querySelectorAll(".np-eq:checked")].map(x => x.value) }); REF = await Api.referentiels(); render(); } catch (err) { alertBox(err.message); } }
   if (ev.target.id === "f-type") { ev.preventDefault(); try { await Api.creerType({ cat: $("#nt-cat").value, nom: $("#nt-nom").value }); REF = await Api.referentiels(); render(); } catch (err) { alertBox(err.message); } }
