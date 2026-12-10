@@ -681,7 +681,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.25.1", dateVersion: "10 décembre 2026"
+  version: "0.26.0", dateVersion: "10 décembre 2026"
 };
 
 </script>
@@ -2850,7 +2850,7 @@ async function cedSection() {
   return `<div class="card" style="margin-top:14px"><h3>Cédules des départements</h3>
    <p class="small" style="margin:4px 0 8px">La cédule s'affiche au point Délais des rencontres du département. Collez le lien de la page de la cédule (application interne, lien d'intégration SharePoint ou Excel en ligne). Videz le lien pour la retirer.</p>
    <div class="scroll"><table class="t"><thead><tr><th>Département</th><th>Nom affiché</th><th>Lien de la cédule</th><th></th></tr></thead><tbody>
-   ${REF.departements.map(d => { const c = CED.find(x => x.dept === d.code) || {}; return `<tr><td>${esc(d.nom)}</td><td><input id="ced-n-${d.code}" maxlength="80" value="${esc(c.nom || "")}" placeholder="Ex. Cédule ${esc(d.nom)}" aria-label="Nom de la cédule ${esc(d.nom)}" style="${inp};width:100%"></td><td><input id="ced-u-${d.code}" maxlength="500" value="${esc(c.url || "")}" placeholder="https://… ou http://electrosrv11/…" aria-label="Lien de la cédule ${esc(d.nom)}" style="${inp};width:100%;min-width:220px"></td><td><button class="btn small" type="button" data-act="st-ced-maj" data-dept="${d.code}">Enregistrer</button></td></tr>`; }).join("")}
+   ${REF.departements.filter(d => !d.soutien).map(d => { const c = CED.find(x => x.dept === d.code) || {}; return `<tr><td>${esc(d.nom)}</td><td><input id="ced-n-${d.code}" maxlength="80" value="${esc(c.nom || "")}" placeholder="Ex. Cédule ${esc(d.nom)}" aria-label="Nom de la cédule ${esc(d.nom)}" style="${inp};width:100%"></td><td><input id="ced-u-${d.code}" maxlength="500" value="${esc(c.url || "")}" placeholder="https://… ou http://electrosrv11/…" aria-label="Lien de la cédule ${esc(d.nom)}" style="${inp};width:100%;min-width:220px"></td><td><button class="btn small" type="button" data-act="st-ced-maj" data-dept="${d.code}">Enregistrer</button></td></tr>`; }).join("")}
    </tbody></table></div><div id="ced-msg"></div></div>`;
 }
 
@@ -3247,7 +3247,14 @@ let renderSeq = 0;
 
 const eq = c => REF.equipes.find(e => e.code === c);
 /* Départements qui ont au moins une équipe active (Projets et chantiers n'en a plus : catégorie d'écarts et post-mortems seulement) */
-const deptsActifs = () => REF.departements.filter(d => REF.equipes.some(t => t.actif !== false && (t.dept === d.code || (t.strate <= 2 && (t.depts || []).includes(d.code))))).map(d => d.code);
+const deptsActifs = () => REF.departements.filter(d => !d.soutien && REF.equipes.some(t => t.actif !== false && (t.dept === d.code || (t.strate <= 2 && (t.depts || []).includes(d.code))))).map(d => d.code);
+/* Départements de soutien (Installation, Achats, RH…) : écarts seulement, sans SQCDP, KPI ni rencontres */
+const deptSoutien = c => !!((REF.departements || []).find(d => d.code === c) || {}).soutien;
+const deptsProd = () => REF.departements.filter(d => !d.soutien);
+/* Liste d'équipes en deux groupes : production, puis autres départements */
+const optEquipes = (teams, v, vide) => { const o = l => l.map(t => `<option value="${esc(t.code)}" ${String(v) === t.code ? "selected" : ""}>${esc(t.nom)}</option>`).join("");
+  const p = teams.filter(t => !deptSoutien(t.dept)), s = teams.filter(t => deptSoutien(t.dept));
+  return (vide ? `<option value="">${esc(vide)}</option>` : "") + (s.length ? `<optgroup label="Production">${o(p)}</optgroup><optgroup label="Autres départements">${o(s)}</optgroup>` : o(p)); };
 const deptNom = c => (REF.departements.find(d => d.code === c) || {}).nom || "Direction";
 const myTeams = () => ME.equipes || [];
 const myDepts = () => { const t = myTeams().map(eq).filter(Boolean); if (t.some(x => x.strate >= 3)) return deptsActifs(); return [...new Set(t.flatMap(x => x.depts || [x.dept]))]; };
@@ -3261,8 +3268,10 @@ const perteTxt = e => enJours(e) ? fmtJ(e.jours) + (e.jours > 1 ? " perdus" : " 
 const perteCourt = e => enJours(e) ? nf(e.jours, e.jours % 1 ? 1 : 0) + " j" : e.minutes + " min";
 const ROUTES_CACHEES = ["projet", "structure"];
 const ROUTES_SST = ["sst", "gemba"];
+const ROUTES_ECARTS = ["ecarts", "actions"];
 const route = () => { const h = location.hash.slice(1); const sst = typeof ME !== "undefined" && ME && ME.profil === "sst";
   if (sst) return ROUTES_SST.includes(h) ? h : "sst";
+  if (typeof ME !== "undefined" && ME && ME.profil === "ecarts") return ROUTES_ECARTS.includes(h) ? h : "ecarts";
   return ROUTES.some(r => r[0] === h) || ROUTES_CACHEES.includes(h) ? h : "accueil"; };
 
 /* ---------- Démarrage ---------- */
@@ -3309,8 +3318,8 @@ function renderWho() {
   $("#who").innerHTML = `${typeof clocheHtml === "function" ? clocheHtml() : ""}<span>${esc(ME.nom)}</span><span class="tag">${esc(ME.role || "")}</span>${themeBtn()}<button class="btn small" type="button" data-act="logout">Se déconnecter</button>`;
 }
 function renderTabs() {
-  $("#tabs").innerHTML = ROUTES.filter(r => (r[0] !== "admin" || ME.admin) && (r[0] !== "sante" || ME.admin || ME.pilotage) && (r[0] !== "journal" || Api.journal) && (r[0] !== "sst" || Api.sstDonnees) && (ME.profil !== "sst" || ROUTES_SST.includes(r[0]))).map(([k, l]) => `<a href="#${k}" ${route() === k ? 'aria-current="page"' : ""}>${l}</a>`).join("")
-    + (Api.avisFab ? `<form id="f-fab-top" class="tab-search" role="search"><input placeholder="FAB ou projet" aria-label="Rechercher une FAB ou un projet" maxlength="30"></form>` : "");
+  $("#tabs").innerHTML = ROUTES.filter(r => (r[0] !== "admin" || ME.admin) && (r[0] !== "sante" || ME.admin || ME.pilotage) && (r[0] !== "journal" || Api.journal) && (r[0] !== "sst" || Api.sstDonnees) && (ME.profil !== "sst" || ROUTES_SST.includes(r[0])) && (ME.profil !== "ecarts" || ROUTES_ECARTS.includes(r[0]))).map(([k, l]) => `<a href="#${k}" ${route() === k ? 'aria-current="page"' : ""}>${l}</a>`).join("")
+    + (Api.avisFab && ME.profil !== "ecarts" ? `<form id="f-fab-top" class="tab-search" role="search"><input placeholder="FAB ou projet" aria-label="Rechercher une FAB ou un projet" maxlength="30"></form>` : "");
 }
 async function render() {
   renderTabs(); document.body.dataset.route = route();
@@ -3600,7 +3609,7 @@ async function vTableaux() {
   const byDept = REF.departements.filter(d => dep ? d.code === dep : deptsActifs().includes(d.code)).map(d => d.unite === "jour" ? [d.nom, per.filter(e => e.dept === d.code).reduce((s, e) => s + (e.jours || 0), 0), per.filter(e => e.dept === d.code).length, "j"] : [d.nom, per.filter(e => e.dept === d.code).reduce((s, e) => s + e.minutes, 0) / 60, per.filter(e => e.dept === d.code).length, "h"]);
   const mxD = Math.max(1, ...byDept.filter(x => x[3] === "h").map(x => x[1])), mxJ = Math.max(1, ...byDept.filter(x => x[3] === "j").map(x => x[1])); const procs = ecarts.filter(e => e.procedureModifiee);
   return `<div class="row between"><div class="row"><h2>Tableaux de bord</h2>${typeof ongletsTB === "function" ? ongletsTB() : ""}</div><button class="btn" data-act="csv" type="button">Exporter les écarts (CSV)</button></div>
-  <div class="filters"><select id="tb-dept" aria-label="Département">${opt([["", "Tous les départements"], ...REF.departements.map(d => [d.code, d.nom])], dep)}</select>
+  <div class="filters"><select id="tb-dept" aria-label="Département">${opt([["", "Tous les départements de production"], ...deptsProd().map(d => [d.code, d.nom])], dep)}</select>
   <select id="tb-jours" aria-label="Période">${opt([[7, "7 derniers jours"], [28, "4 dernières semaines"], [90, "90 derniers jours"]], ui.tbJours)}</select>
   <select id="tb-mesure" aria-label="Mesure du Pareto">${opt([["heures", "Pareto en heures perdues"], ["cout", "Pareto en coût ($)"], ["nombre", "Pareto en nombre d'écarts"]].concat(depJ.length ? [["jours", "Pareto en jours perdus"]] : []), ui.tbMesure)}</select></div>
   <div class="kpis" style="margin-bottom:14px"><div class="kpi"><div class="k-l">Écarts documentés</div><div class="k-v num">${per.length}</div></div>${seulJours ? "" : `<div class="kpi"><div class="k-l">Heures perdues</div><div class="k-v num">${nf(h)} h</div></div>`}${depJ.length ? `<div class="kpi"><div class="k-l">Jours perdus (${esc(depJ.map(d => d.nom).join(", "))})</div><div class="k-v num">${nf(jj)} j</div></div>` : ""}<div class="kpi"><div class="k-l">Coût direct</div><div class="k-v num">${c.toLocaleString("fr-CA")} $</div></div><div class="kpi ${open.length > 10 ? "warn" : ""}"><div class="k-l">Écarts non fermés</div><div class="k-v num">${open.length}</div></div></div>
@@ -3639,11 +3648,11 @@ async function vAdmin() {
    <div class="kpis">${ref.categories.map(c => `<div class="kpi"><div class="k-l"><span class="sq">${c.code}</span>${esc(c.nom)}</div><div style="margin-top:6px;display:grid;gap:4px">${ref.types.filter(t => t.cat === c.code).map(t => `<label class="check" for="ty-${t.id}"><input type="checkbox" id="ty-${t.id}" data-act="type-actif" data-id="${t.id}" ${t.actif ? "checked" : ""}>${esc(t.nom)}</label>`).join("")}</div></div>`).join("")}</div>
    <form id="f-type" class="row" style="margin-top:10px"><select id="nt-cat" aria-label="Catégorie">${opt(ref.categories.map(c => [c.code, c.code + " · " + c.nom]), "Q")}</select><input id="nt-nom" maxlength="80" placeholder="Nouveau type d'écart" aria-label="Nouveau type d'écart" style="border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface)"><button class="btn" type="submit">Ajouter</button></form></div>
   ${Api.ajouterPersonne ? `<div class="card" style="margin-top:14px"><h3>Personnes</h3><p class="small muted">Une personne se connecte avec le courriel inscrit ici. Créez aussi son compte dans Supabase (Authentication, Add user).</p>
-   <div class="scroll"><table class="t"><thead><tr><th>Nom</th><th>Rôle</th><th>Courriel</th><th>Équipes</th><th>Admin</th>${Api.majPersonne ? "<th></th>" : ""}</tr></thead><tbody>${ref.personnes.map(p => `<tr class="${p.actif === false ? "muted" : ""}"><td>${esc(p.nom)}${p.actif === false ? " <span class='small'>(inactif)</span>" : ""}${p.profil === "sst" ? " <span class='pill neutral'>SST seulement</span>" : ""}</td><td>${esc(p.role || "")}</td><td>${p.email ? esc(p.email) : `<span class="small" style="color:var(--bad)">aucun : ne peut pas se connecter</span>`}</td><td>${(p.equipes || []).length ? (p.equipes || []).map(esc).join(", ") : `<span class="small muted">aucune</span>`}</td><td>${p.admin ? "oui" : ""}</td>${Api.majPersonne ? `<td><button class="btn small" type="button" data-act="pers-mod" data-id="${p.id}">Modifier</button></td>` : ""}</tr>`).join("")}</tbody></table></div>
+   <div class="scroll"><table class="t"><thead><tr><th>Nom</th><th>Rôle</th><th>Courriel</th><th>Équipes</th><th>Admin</th>${Api.majPersonne ? "<th></th>" : ""}</tr></thead><tbody>${ref.personnes.map(p => `<tr class="${p.actif === false ? "muted" : ""}"><td>${esc(p.nom)}${p.actif === false ? " <span class='small'>(inactif)</span>" : ""}${p.profil === "sst" ? " <span class='pill neutral'>SST seulement</span>" : p.profil === "ecarts" ? " <span class='pill neutral'>Écarts EBI</span>" : ""}</td><td>${esc(p.role || "")}</td><td>${p.email ? esc(p.email) : `<span class="small" style="color:var(--bad)">aucun : ne peut pas se connecter</span>`}</td><td>${(p.equipes || []).length ? (p.equipes || []).map(esc).join(", ") : `<span class="small muted">aucune</span>`}</td><td>${p.admin ? "oui" : ""}</td>${Api.majPersonne ? `<td><button class="btn small" type="button" data-act="pers-mod" data-id="${p.id}">Modifier</button></td>` : ""}</tr>`).join("")}</tbody></table></div>
    <form id="f-pers" class="form" style="margin-top:10px"><label for="np-nom">Nom complet<input id="np-nom" maxlength="80" required></label><label for="np-prenom">Prénom<input id="np-prenom" maxlength="40"></label>
    <label for="np-role">Rôle<input id="np-role" maxlength="40" placeholder="Ex. Chef d'équipe"></label><label for="np-mail">Courriel<input id="np-mail" type="email" maxlength="120"></label>
    <div class="full"><div class="small muted" style="margin-bottom:4px">Équipes</div><div class="row">${ref.equipes.filter(t => t.actif !== false).map(t => `<label class="check" for="np-eq-${t.code}"><input type="checkbox" class="np-eq" value="${t.code}" id="np-eq-${t.code}">${t.strate <= 4 && t.code !== "AC" ? "T" + t.strate : "AC"} ${esc(t.nom)}</label>`).join("")}</div></div>
-   <label for="np-profil">Accès<select id="np-profil">${opt([["complet", "Tout le DMS"], ["sst", "SST seulement (inspections, correctifs, croix)"]], "complet")}</select></label>
+   <label for="np-profil">Accès<select id="np-profil">${opt([["complet", "Tout le DMS"], ["sst", "SST seulement (inspections, correctifs, croix)"], ["ecarts", "Écarts EBI seulement"]], "complet")}</select></label>
    <label class="check" for="np-admin"><input type="checkbox" id="np-admin">Administrateur du DMS</label><div class="full row" style="justify-content:flex-end"><button class="btn primary" type="submit">Ajouter la personne</button></div></form></div>` : ""}
   ${Api.effacerEssais ? `<div class="card" style="margin-top:14px"><h3>Ménage des écarts</h3><p class="small muted" style="margin:2px 0 8px">Pour garder le DMS propre sans rien perdre. Les écarts archivés restent dans Écarts, vue « Archives », et dans les statistiques.</p>
    <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><button class="btn" type="button" data-act="essais">Effacer les écarts d'essai</button>
@@ -3675,7 +3684,7 @@ async function persModal(id) {
     <label class="check" for="pm-admin"><input type="checkbox" id="pm-admin" ${p.admin ? "checked" : ""}>Administrateur du DMS</label>
     <label class="check" for="pm-actif"><input type="checkbox" id="pm-actif" ${p.actif === false ? "" : "checked"}>Active (peut se connecter)</label>
     <label class="check full" for="pm-pilotage"><input type="checkbox" id="pm-pilotage" ${p.pilotage ? "checked" : ""}>Pilotage du DMS : voit l'onglet « Santé du DMS »</label>
-    <label class="full" for="pm-profil">Accès<select id="pm-profil">${opt([["complet", "Tout le DMS"], ["sst", "SST seulement : inspections SST, correctifs et croix"]], p.profil || "complet")}</select></label>
+    <label class="full" for="pm-profil">Accès<select id="pm-profil">${opt([["complet", "Tout le DMS"], ["sst", "SST seulement : inspections SST, correctifs et croix"], ["ecarts", "Écarts EBI seulement"]], p.profil || "complet")}</select></label>
     <div id="pm-msg" class="full"></div>
     <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="button" data-act="pers-ok" data-id="${p.id}">Enregistrer</button></div>
    </div>`);
@@ -3756,18 +3765,19 @@ function actRowHtml(h) {
 }
 function suiteHtml(t, defaut, nouveau, e) {
   const up = t && t.parent ? eq(t.parent) : null;
-  const choix = [[nouveau ? "caucus" : "enregistrer", nouveau ? "Présenter au prochain kick-off de l'équipe" : `Enregistrer seulement (reste ouvert au T${t.strate})`], ["regler", `Régler maintenant au T${t ? t.strate : 1}`]];
+  const sout = !!t && deptSoutien(t.dept);
+  const choix = [[nouveau ? "caucus" : "enregistrer", nouveau ? (sout ? "Laisser ouvert : le responsable du département le traitera" : "Présenter au prochain kick-off de l'équipe") : `Enregistrer seulement (reste ouvert au T${t.strate})`], ["regler", `Régler maintenant au T${t ? t.strate : 1}`]];
   if (up) choix.push(["escalader", `Escalader au T${up.strate} : ${up.nom}`]);
   const pairs = t ? REF.equipes.filter(x => x.strate === t.strate && x.code !== t.code && x.actif !== false && x.code !== "AC") : [];
   const dejaTransfere = !!(e && e.nbTransferts > 0);
-  if (pairs.length && !dejaTransfere) choix.push(["transferer", "Transférer à une autre équipe du même niveau (ex. Conception et dessin)"]);
+  if (pairs.length && !dejaTransfere) choix.push(["transferer", sout ? "Transférer à un autre département (ex. Achats, Magasin)" : "Transférer à une autre équipe du même niveau (ex. Conception et dessin)"]);
   const versDef = t && t.dept && t.dept !== "DES" ? (pairs.find(x => x.dept === "DES") || pairs[0]) : pairs[0];
   return `<div class="full section-t">Suite</div>
   <div class="full grid" style="gap:6px">${choix.map(([v, l]) => `<label class="check" for="s-${v}"><input type="radio" name="suite" id="s-${v}" value="${v}" ${v === defaut ? "checked" : ""}>${esc(l)}</label>`).join("")}</div>
   <div class="full" id="z-regler" hidden><div class="form"><label class="full" for="d-sol">Solution retenue<input id="d-sol" maxlength="200"></label>
    <div class="full notice info">${t && t.strate > 1 ? "La solution redescendra au T1 où l'écart est survenu, qui confirmera l'avoir lue à l'équipe." : "Réglé au T1 : l'écart sera fermé."}</div></div></div>
   <div class="full" id="z-escalader" hidden><div class="form"><label for="d-raison">Pourquoi on escalade<select id="d-raison">${opt(REF.raisons.map(r => [r, r]), "")}</select></label><label for="d-texte">Ce que le niveau suivant doit décider<input id="d-texte" maxlength="200"></label></div></div>
-  ${pairs.length ? `<div class="full" id="z-transferer" hidden><div class="form"><label for="d-vers">Équipe qui doit régler l'écart<select id="d-vers">${opt(pairs.map(x => [x.code, x.nom]), versDef ? versDef.code : "")}</select></label><label for="d-ttexte">Ce que l'autre équipe doit faire<input id="d-ttexte" maxlength="200" placeholder="Ex. corriger la cote de la vue 3 et réémettre le dessin"></label>
+  ${pairs.length ? `<div class="full" id="z-transferer" hidden><div class="form"><label for="d-vers">Équipe qui doit régler l'écart<select id="d-vers">${optEquipes(pairs, versDef ? versDef.code : "")}</select></label><label for="d-ttexte">Ce que l'autre équipe doit faire<input id="d-ttexte" maxlength="200" placeholder="Ex. corriger la cote de la vue 3 et réémettre le dessin"></label>
     <div class="full notice info">La solution reviendra à l'équipe où l'écart est survenu, qui confirmera l'avoir lue à l'équipe.</div></div></div>` : ""}`;
 }
 function suiteActive() { const r = document.querySelector('input[name="suite"]:checked'); return r ? r.value : "caucus"; }
@@ -3805,7 +3815,8 @@ const brouillonEcart = {
 function openNew(team, cat, pre) {
   const t1 = REF.equipes.filter(t => t.strate === 1 && t.actif !== false); const def = team || (myTeams().find(c => eq(c) && eq(c).strate === 1)) || "";
   modal(`<h2>Documenter un écart</h2><form id="f-new" class="form">
-  <label for="n-team">Équipe où l'écart est survenu<select id="n-team">${opt((def ? [] : [["", "Choisir où c'est arrivé…"]]).concat(t1.map(t => [t.code, t.nom])), def)}</select></label>
+  <label for="n-team">Équipe où l'écart est survenu<select id="n-team">${optEquipes(t1, def, def ? "" : "Choisir où c'est arrivé…")}</select></label>
+  <div class="full notice info" id="n-rh" ${eq(def) && eq(def).dept === "RH" ? "" : "hidden"}>Ressources humaines : documentez un problème de processus seulement. Jamais de cas personnel, de santé ou de situation d'un employé (Loi 25).</div>
   <label for="n-date">Date<input id="n-date" type="date" value="${isoToday()}" max="${isoToday()}"></label>
   <label for="n-cat">Catégorie SQCDP<select id="n-cat">${opt(REF.categories.map(c => [c.code, c.code + " · " + c.nom]), cat || "Q")}</select></label>
   <label for="n-type">Type d'écart (liste fermée)<select id="n-type"></select></label>
@@ -3833,7 +3844,7 @@ function openNew(team, cat, pre) {
     $("#n-bareme").innerHTML = ok ? `<div class="notice ok">Au barème : l'écart se documente.</div>` : `<div class="notice warn">Sous le barème (${jF() ? "0,5 jour" : b.minutesMin + " min"} ou ${b.coutMin} $) : réglez-le sur place, sans fiche.</div>`;
     $("#n-save").disabled = !ok; };
   ["n-cat", "n-type", "n-poste", "n-min", "n-cout"].forEach(id => document.getElementById(id).addEventListener("input", upd));
-  $("#n-team").addEventListener("change", suite); $("#n-team").addEventListener("change", () => { uniteF(); upd(); }); $("#n-suite").addEventListener("change", () => majSuite($("#n-save"), true));
+  $("#n-team").addEventListener("change", suite); $("#n-team").addEventListener("change", () => { uniteF(); upd(); }); $("#n-team").addEventListener("change", () => { const t = eq($("#n-team").value); $("#n-rh").hidden = !(t && t.dept === "RH"); }); $("#n-suite").addEventListener("change", () => majSuite($("#n-save"), true));
   uniteF(); upd(); suite();
   if (pre && pre.desc) $("#n-desc").value = pre.desc;
   if (typeof acNouvelEcart === "function") acNouvelEcart();
