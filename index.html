@@ -681,7 +681,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.26.0", dateVersion: "10 décembre 2026"
+  version: "0.26.1", dateVersion: "11 décembre 2026"
 };
 
 </script>
@@ -2855,12 +2855,23 @@ async function cedSection() {
 }
 
 /* ---------- Étapes Wrike déplacées (proposées à l'équipe du département) ---------- */
-let WD = [], WS = [];
-async function wdCharger() { if (!Api.wrikeDeplacements) return []; try { WD = await Api.wrikeDeplacements(false); } catch (e) { WD = []; } return WD; }
+let WD = [], WS = [], WDS = [];
+async function wdCharger() { if (!Api.wrikeDeplacements) return []; try { WD = await Api.wrikeDeplacements(false); } catch (e) { WD = []; }
+  try { WDS = Api.wrikeSuivis ? await Api.wrikeSuivis() : []; } catch (e) { WDS = []; } return WD; }
+/* Mise à jour depuis Wrike : administrateurs et membres d'une équipe T2 et plus (au plus une fois aux 10 minutes, côté serveur) */
+const wdPeutLire = () => !!Api.wrikeScan && (ME.admin || myTeams().map(eq).some(t => t && t.strate >= 2));
+const wdDepuis = iso => { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  return m < 2 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 48 * 60 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} jours`; };
+function wdLecture(depts) {
+  const s = WDS.filter(x => x.actif && (!depts || depts.includes(x.dept))); if (!s.length) return "";
+  const d = s.map(x => x.dernierScan).filter(Boolean).sort()[0];
+  return `<div class="row small muted wd-lu" style="gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px">Wrike lu ${d ? wdDepuis(d) : "jamais"}${wdPeutLire() ? ` <button class="btn small" type="button" data-act="st-wd-scan">Mettre à jour depuis Wrike</button>` : ""}</div>`;
+}
 const wdSens = d => d.jours > 0 ? `reculée de ${d.jours} jour${d.jours > 1 ? "s" : ""}` : `devancée de ${-d.jours} jour${d.jours < -1 ? "s" : ""}`;
-function wdHtml(l) {
-  if (!l || !l.length) return "";
-  return `<div class="card wd" style="margin:10px 0"><h3 style="margin:0 0 4px">Étapes Wrike déplacées à confirmer (${l.length})</h3><p class="small muted" style="margin:0 0 8px">Déplacées de 3 jours ou plus. Créez l'écart, ou ignorez si le déplacement était voulu.</p>
+function wdHtml(l, depts) {
+  if (!l || !l.length) { const lu = depts && wdPeutLire() ? wdLecture(depts) : "";
+    return lu ? `<div class="card wd" style="margin:10px 0;padding:10px 14px"><div class="small" style="margin:0 0 4px">Aucune étape Wrike déplacée à confirmer.</div>${lu.replace("margin:0 0 8px", "margin:0")}</div>` : ""; }
+  return `<div class="card wd" style="margin:10px 0"><h3 style="margin:0 0 4px">Étapes Wrike déplacées à confirmer (${l.length})</h3><p class="small muted" style="margin:0 0 8px">Déplacées de 3 jours ou plus. Créez l'écart, ou ignorez si le déplacement était voulu.</p>${wdLecture(depts)}
    <ul class="list-plain">${l.map(d => `<li><span><strong>${esc(d.titre || "Étape")}</strong> · ${esc(d.projet || "")}<br><span class="small ${d.jours > 0 ? "wr-late" : ""}">${wdSens(d)} : ${fmtD(d.ancienne)} → ${fmtD(d.nouvelle)}</span>${d.lien ? ` · <a class="small" href="${esc(d.lien)}" target="_blank" rel="noopener">Ouvrir dans Wrike</a>` : ""}</span><button class="btn small" type="button" data-act="st-wd" data-id="${d.id}">Traiter</button></li>`).join("")}</ul></div>`;
 }
 function wdModal(id) {
@@ -2902,6 +2913,11 @@ document.addEventListener("click", async ev => {
     else if (act === "st-wd") wdModal(a.dataset.id);
     else if (act === "st-wd-ecart") await wdTraiter(a.dataset.id, "ecart");
     else if (act === "st-wd-ignorer") await wdTraiter(a.dataset.id, "ignorer");
+    else if (act === "st-wd-scan") { a.disabled = true; a.textContent = "Lecture de Wrike…";
+      const r = await Api.wrikeScan(true); if (r && r.erreur) throw new Error(r.erreur);
+      const err = ((r && r.resultats) || []).find(x => x.erreur); if (err) throw new Error("Wrike : " + err.erreur);
+      const recent = ((r && r.resultats) || []).some(x => x.recent);
+      await wdCharger(); render(); if (recent) modal(`<h2>Wrike déjà à jour</h2><p>Wrike a été lu il y a moins de 10 minutes : les données affichées sont déjà à jour.</p><div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button></div>`); }
     else if (act === "st-ws-scan") { a.disabled = true; a.textContent = "Lecture…"; const r = await Api.wrikeScan(true); if (r && r.erreur) throw new Error(r.erreur); render(); }
     else if (act === "st-ws-actif") { const s = WS.find(x => x.id === Number(a.dataset.id)); if (s) { await Api.majWrikeSuivi({ id: s.id, nom: s.nom, lien: s.lien, dept: s.dept, actif: !s.actif }); render(); } }
     else if (act === "st-r-new") await stRencontreForm(null);
@@ -3343,7 +3359,7 @@ async function vAccueil() {
   const hors = kpi.filter(k => myDepts().includes(k.dept)).filter(k => kpiState(k) === "bad");
   const date = new Date().toLocaleDateString("fr-CA", { weekday: "long", day: "numeric", month: "long" });
   const avisH = typeof avisBandeau === "function" ? await avisBandeau(myDepts().length ? myDepts() : null) : "";
-  const wdH = typeof wdCharger === "function" ? wdHtml((await wdCharger()).filter(d => myDepts().includes(d.dept))) : "";
+  const wdH = typeof wdCharger === "function" ? wdHtml((await wdCharger()).filter(d => myDepts().includes(d.dept)), myDepts()) : "";
   return avisH + wdH + `<div class="row between" style="margin-bottom:14px"><div><h2>Bonjour ${esc(prenom)}</h2><div class="muted">${date} · ${esc(ME.role || "")}</div></div><button class="btn primary" type="button" data-act="new">+ Documenter un écart</button></div>
   <div class="home">
    <div class="card"><h3>Mes rencontres</h3>${meets.length || SUITES.length ? `<ul class="list-plain">${meets.map(r => `<li><span><strong>${esc(r.nom)}</strong><br><span class="small muted">${esc(r.frequence)} · ${r.dureeMin} min</span></span><button class="btn small" type="button" data-act="goto-meet" data-code="${r.code}">Ouvrir</button></li>`).join("")}${SUITES.filter(s => s.actif !== false).map(s => `<li><span><strong>${esc(s.nom)}</strong> ${s.prive ? `<span class="pill neutral">Privée</span>` : ""}<br><span class="small muted">${s.nbTenues} rencontre(s)${s.derniere ? " · dernière " + fmtD(s.derniere) : ""}${s.actionsOuvertes ? ` · ${s.actionsOuvertes} action(s) ouverte(s)` : ""}</span></span><button class="btn small" type="button" data-act="b-goto" data-code="${esc(s.code)}">Ouvrir</button></li>`).join("")}</ul>` : `<div class="empty">Aucune rencontre attitrée.</div>`}</div>
@@ -3442,7 +3458,7 @@ function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd, ced
     const cedH = "";
     return plan + cedH + (ks.length ? kpiTiles(ks, depts.length > 1) : `<div class="muted small">Aucun KPI ${L} défini pour cette équipe.</div>`)
       + `<div class="row between" style="margin:10px 0 8px"><span class="muted small">${l.length ? l.length + " écart(s) " + L + " à traiter à ce niveau, les plus graves d'abord." : "Aucun écart " + L + " à traiter à ce niveau."}</span><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" data-cat="${L}" type="button">+ Documenter un écart ${L}</button></div>`
-      + l.map(e => ecartCard(e, true)).join("") + surveillanceHtml(t, ecarts, L) + (L === "D" && wd && typeof wdHtml === "function" ? wdHtml(wd.filter(d => depts.includes(d.dept))) : "") + ractPoint(L, m, ractions, ecarts); }
+      + l.map(e => ecartCard(e, true)).join("") + surveillanceHtml(t, ecarts, L) + (L === "D" && wd && typeof wdHtml === "function" ? wdHtml(wd.filter(d => depts.includes(d.dept)), depts) : "") + ractPoint(L, m, ractions, ecarts); }
   if (b === "securite") { const l = scope.filter(e => e.cat === "S" && e.statut !== "Ferme"); const jsa = kpi.filter(k => depts.includes(k.dept) && k.nom === "Jours sans accident");
     return (typeof slotCroix === "function" ? `<div style="margin-bottom:10px">${slotCroix(depts, null, true)}</div>` : "") + `<div class="row" style="margin-bottom:8px">${jsa.map(k => `<span class="pill ${kpiState(k) === "ok" ? "ok" : "warn"}">${esc(deptNom(k.dept))} : ${nf(last(k), 0)} jours sans accident</span>`).join(" ")}</div>` + ((sk => sk.length ? `<div style="margin-bottom:10px">${kpiTiles(sk, depts.length > 1)}</div>` : "")(kpi.filter(k => depts.includes(k.dept) && k.cat === "S" && k.nom !== "Jours sans accident")))
       + (t.strate <= 2 ? `<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" data-cat="S" type="button">+ Documenter un écart S</button></div>` : "")
