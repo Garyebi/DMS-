@@ -659,6 +659,28 @@ body.mode-tableau .run-bar{border-radius:0 0 12px 12px}
 .wf-act{margin-left:auto;font-size:.78rem}
 [data-theme="dark"] .wf-st{background:#4a3a10;color:#f3d48a}[data-theme="dark"] .wf-prog{background:#2d2754;color:#c9c0f5}[data-theme="dark"] .wf-dep,[data-theme="dark"] .wf-sans{background:#4a1d19;color:#f5b3ab}[data-theme="dark"] .wf-rouge{color:#ff8a7a}
 
+.form [hidden],.grid [hidden]{display:none!important}
+/* v0.27.0 · Fiche d'écart É · C · A, collaborateurs, visibles au niveau supérieur, barèmes par département */
+.eca-tete{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:flex-end;margin-top:2px}
+.eca-tete>div{display:flex;flex-direction:column;min-width:0}
+.eca-tete strong{font-size:1.25rem;line-height:1.25}
+.eca{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 10px}
+.eca>section{border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:8px;padding:8px 12px;background:var(--surface);min-width:0}
+.eca h4{margin:0 0 4px;font-size:.82rem;letter-spacing:.02em;color:var(--muted);text-transform:uppercase}
+.eca p{margin:0;font-size:1.02rem}
+.eca-l{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.eca-l li.fait{opacity:.6;text-decoration:line-through}
+@media (max-width:760px){.eca{grid-template-columns:1fr}}
+.eca-plus{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:0 0 10px;background:var(--surface)}
+.eca-plus>summary{cursor:pointer;font-size:.88rem;color:var(--muted)}
+.eca-plus[open]>summary{margin-bottom:8px}
+.collab-pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:5px 6px;background:var(--surface)}
+.collab-pick #d-cols{display:contents}
+.collab-pick input{flex:1 1 180px;min-width:0;border:0;outline:0;background:transparent;padding:4px}
+.surv.vis{border-left:4px solid var(--accent)}
+.ac-quoi{margin:0 0 8px;padding:6px 10px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:4px}
+.bd-t input[type=number]{border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--surface);color:var(--ink)}
+.bd-t select{border:1px solid var(--line);border-radius:6px;padding:4px;background:var(--surface);color:var(--ink)}
 </style>
 </head>
 <body>
@@ -681,7 +703,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.26.1", dateVersion: "11 décembre 2026"
+  version: "0.27.0", dateVersion: "11 décembre 2026"
 };
 
 </script>
@@ -696,7 +718,8 @@ function supabaseApi(cfg) {
   const ok = ({ data, error }) => { if (error) throw new Error(error.message || "Erreur Supabase"); return data; };
   const rpc = async (fn, args) => ok(await sb.rpc(fn, args || {}));
   const mapE = r => ({ id: r.id, no: r.no, dateEcart: r.date_ecart, equipeOrigine: r.equipe_origine, equipeCourante: r.equipe_courante, strateCourante: r.strate_courante, dept: r.dept, cat: r.cat, typeId: r.type_id, type: r.type, titre: r.titre, poste: r.poste, noFab: r.no_fab, minutes: r.minutes, cout: Number(r.cout) || 0, description: r.description, statut: r.statut, cause: r.cause, causeDetail: r.cause_detail, solution: r.solution, strateReglement: r.strate_reglement, dateReglement: r.date_reglement, procedureModifiee: r.procedure_modifiee, procedureNom: r.procedure_nom, dateRetourLu: r.date_retour_lu, ageJours: r.age_jours, nbActions: r.nb_actions, nbActionsOuvertes: r.nb_actions_ouvertes, collaborateurs: r.collaborateurs || [], etiquettes: r.etiquettes || [], nbPieces: r.nb_pieces || 0, archive: !!r.archive,
-    causeTypeId: r.cause_type_id || null, causeType: r.cause_type || null, recidiveDe: r.recidive_de || null, nbRecidives: r.nb_recidives || 0, procedureDeployeeLe: r.procedure_deployee_le || null, nbCommentaires: r.nb_commentaires || 0, nbTransferts: r.nb_transferts || 0, mien: !!r.mien, grave: !!r.grave, jours: r.jours == null ? null : Number(r.jours), joursNiveau: r.jours_niveau == null ? null : r.jours_niveau, enAttente: !!r.en_attente, essai: !!r.demo });
+    causeTypeId: r.cause_type_id || null, causeType: r.cause_type || null, recidiveDe: r.recidive_de || null, nbRecidives: r.nb_recidives || 0, procedureDeployeeLe: r.procedure_deployee_le || null, nbCommentaires: r.nb_commentaires || 0, nbTransferts: r.nb_transferts || 0, mien: !!r.mien, grave: !!r.grave, jours: r.jours == null ? null : Number(r.jours), joursNiveau: r.jours_niveau == null ? null : r.jours_niveau, enAttente: !!r.en_attente, essai: !!r.demo,
+    noProjet: r.no_projet || null, responsableId: r.responsable_id || null, responsable: r.responsable || "", unite: r.unite || null, horsDms: !!r.hors_dms, collabore: !!r.collabore, responsableMoi: !!r.responsable_moi, visibleEquipe: r.visible_equipe || null, visibleALire: !!r.visible_a_lire, visibleLuLe: r.visible_lu_le || null, saisiPar: r.saisi_par || "" });
   const mapA = r => ({ id: r.id, ecartId: r.ecart_id, sujetId: r.sujet_id, horizon: r.horizon, texte: r.texte, responsable: r.responsable, responsableId: r.responsable_id, resultat: r.resultat, echeance: r.echeance, statut: r.statut, noEcart: r.no_ecart, dept: r.dept, enRetard: r.en_retard });
   const mapS = r => ({ id: r.id, rencontre: r.rencontre, titre: r.titre, responsable: r.responsable, statut: r.statut, prochaineRevue: r.prochaine_revue, notes: r.notes || [] });
   const mapT = r => ({ id: r.id, rencontre: r.rencontre, debut: r.debut, dureeMin: r.duree_min, decisions: r.decisions, animeePar: r.animee_par });
@@ -731,7 +754,7 @@ function supabaseApi(cfg) {
       if (f.vue === "registre") q = q.eq("archive", false); else if (f.vue === "archives") q = q.eq("archive", true);
       if (f.etiquette) q = q.contains("etiquettes", [f.etiquette]);
       if (f.annee) q = q.gte("date_ecart", f.annee + "-01-01").lte("date_ecart", f.annee + "-12-31");
-      const t = propre(f.q); if (t) q = q.or(`titre.ilike.*${t}*,description.ilike.*${t}*,no.ilike.*${t}*,no_fab.ilike.*${t}*`);
+      const t = propre(f.q); if (t) q = q.or(`titre.ilike.*${t}*,description.ilike.*${t}*,no.ilike.*${t}*,no_fab.ilike.*${t}*,no_projet.ilike.*${t}*`);
       return ok(await q.order("date_ecart", { ascending: false }).order("id", { ascending: false }).limit(2000)).map(mapE); },
     ecart: async id => { id = Number(id);
       const [e, a, m] = await Promise.all([sb.from("v_ecart").select("*").eq("id", id).maybeSingle(), sb.from("v_action").select("*").eq("ecart_id", id).order("echeance"), sb.from("v_mouvement").select("*").eq("ecart_id", id).order("id")]);
@@ -739,6 +762,11 @@ function supabaseApi(cfg) {
       return Object.assign(mapE(r), { actions: ok(a).map(mapA), mouvements: ok(m).map(x => ({ date: x.date, le: x.le || null, genre: x.genre, texte: x.texte, par: x.par })) }); },
     creerEcart: d => rpc("creer_ecart", { p: d }),
     creerEcartComplet: d => rpc("creer_ecart_complet", { p: d }),
+    majEcartEntete: (id, d) => rpc("maj_ecart_entete", { p_id: Number(id), p: d }),
+    projetPourFab: fab => rpc("projet_pour_fab", { p_fab: String(fab || "") }),
+    ficheRef: ref => rpc("fiche_ref", { p_ref: String(ref || "") }),
+    rendreVisible: (id, oui) => rpc("rendre_visible", { p_id: Number(id), p_oui: oui !== false }),
+    visibleLu: id => rpc("visible_lu", { p_id: Number(id) }),
     pieces: async id => { const l = ok(await sb.from("v_piece").select("*").eq("ecart_id", Number(id)).order("ajoute_le"));
       const ch = l.filter(x => x.chemin).map(x => x.chemin); const urls = {};
       if (ch.length) { const r = await sb.storage.from(BUCKET).createSignedUrls(ch, 3600); if (r.error) throw new Error(r.error.message); (r.data || []).forEach(u => { if (u.path) urls[u.path] = u.signedUrl; }); }
@@ -811,6 +839,7 @@ function supabaseApi(cfg) {
       return data; },
     majCible: (code, d) => rpc("maj_cible", { p_code: code, p_cible: Number(d.cible) }),
     saisirKpi: (code, d) => rpc("saisir_kpi", { p_code: code, p_debut: d.date, p_valeur: d.valeur === null || d.valeur === "" ? null : Number(d.valeur) }),
+    majBaremeDept: d => rpc("maj_bareme_dept", { p: d }),
     majBareme: d => rpc("maj_bareme", { p_min: Number(d.minutesMin), p_cout: Number(d.coutMin), p_secu: !!d.securiteToujours }),
     creerType: d => rpc("creer_type", { p_cat: d.cat, p_nom: d.nom }),
     majType: (id, d) => rpc("maj_type", { p_id: Number(id), p_actif: !!d.actif }),
@@ -1884,18 +1913,29 @@ async function vFab() {
     <span style="flex:1"></span><button class="btn" type="button" data-act="fab-new" data-fab="${esc(fab)}">+ Avis sur une FAB</button></form>`;
   if (!fab) {
     const l = await Api.avisFab(null);
-    return `<h2 style="margin:0 0 4px">Fiches FAB</h2><p class="small muted" style="margin:0 0 12px">Avant de commencer une étape, cherchez la FAB : vous voyez les avis en cours (révision attendue, matériel, consigne) et tous ses écarts, pour ne pas répéter une erreur faite en amont.</p>
+    return `<h2 style="margin:0 0 4px">Fiches FAB</h2><p class="small muted" style="margin:0 0 12px">Cherchez une FAB ou un projet (un projet regroupe ses FAB et mène à son post-mortem). Avant de commencer une étape, cherchez la FAB : vous voyez les avis en cours (révision attendue, matériel, consigne) et tous ses écarts, pour ne pas répéter une erreur faite en amont.</p>
       ${recherche}<div class="card"><h3>Avis actifs (${l.length})</h3>${l.length ? l.map(a => avisCard(a, false)).join("") : `<div class="empty">Aucun avis actif.</div>`}</div>`;
   }
-  const [avis, ecarts0] = await Promise.all([Api.avisFab(fab), Api.ecarts({ q: fab })]);
-  const ecarts = ecarts0.filter(e => fabNorm(e.noFab) === fab);
+  /* Le numéro est une FAB ou un projet : un projet regroupe plusieurs FAB */
+  const ref = Api.ficheRef ? await Api.ficheRef(fab).catch(() => null) : null;
+  const proj = ref && ref.genre === "projet", noProj = ref && ref.projet ? fabNorm(ref.projet) : "", fabs = ((ref && ref.fabs) || [fab]).map(fabNorm);
+  const [avisL, ecarts0] = await Promise.all([Promise.all(fabs.map(f => Api.avisFab(f))), Api.ecarts({})]);
+  const avis = avisL.flat();
+  const ecarts = ecarts0.filter(e => fabs.includes(fabNorm(e.noFab)) || (proj && noProj && fabNorm(e.noProjet) === noProj));
   const actifs = avis.filter(a => a.statut === "actif"), leves = avis.filter(a => a.statut !== "actif");
   const lignesE = ecarts.map(e => ecartCard(e, false) + (e.solution ? `<div class="fab-sol small"><strong>Solution${e.strateReglement ? " (T" + e.strateReglement + ")" : ""} :</strong> ${esc(e.solution)}</div>` : "")).join("");
-  return `<h2 style="margin:0 0 12px">Fiche FAB ${esc(fab)}</h2>${recherche}
-   <div class="card"><div class="row between"><h3>Avis en cours</h3><button class="btn small" type="button" data-act="fab-new" data-fab="${esc(fab)}">+ Ajouter un avis</button></div>
+  const h = ecarts.reduce((s, e) => s + (e.minutes || 0), 0) / 60, j = ecarts.reduce((s, e) => s + (e.jours || 0), 0), c = ecarts.reduce((s, e) => s + e.cout, 0);
+  const pmBtn = !ref ? "" : ref.postmortemId ? `<button class="btn small" type="button" data-act="l-pm-open" data-id="${ref.postmortemId}">Voir le post-mortem</button>`
+    : (ref.projet || proj) && Api.postmortems ? `<button class="btn small primary" type="button" data-act="l-pm-new" data-ref="${esc(ref.projet || fab)}">Faire le post-mortem du projet</button>` : "";
+  const tete = proj ? `<div class="card" style="margin-bottom:14px"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h3 style="margin:0">Projet ${esc(ref.projet || fab)}</h3>
+      <div class="small muted">${fabs.length} FAB connue(s) : ${fabs.map(f => `<button class="lien-act" type="button" data-act="fab-open" data-fab="${esc(f)}">${esc(f)}</button>`).join(", ") || "aucune"}</div></div>${pmBtn}</div>
+      <div class="meta" style="margin-top:6px"><span>${ecarts.length} écart(s)</span><span>${nf(h)} h perdues</span>${j ? `<span>${nf(j)} j perdus</span>` : ""}<span>${Math.round(c).toLocaleString("fr-CA")} $</span></div></div>`
+    : ref && ref.projet ? `<div class="small" style="margin:-6px 0 12px">Cette FAB fait partie du projet <button class="lien-act" type="button" data-act="fab-open" data-fab="${esc(ref.projet)}">${esc(ref.projet)}</button>. ${pmBtn}</div>` : "";
+  return `<h2 style="margin:0 0 12px">${proj ? "Fiche du projet" : "Fiche FAB"} ${esc(proj ? (ref.projet || fab) : fab)}</h2>${recherche}${tete}
+   <div class="card"><div class="row between"><h3>Avis en cours</h3><button class="btn small" type="button" data-act="fab-new" data-fab="${esc(proj ? (fabs[0] || "") : fab)}">+ Ajouter un avis</button></div>
      ${actifs.length ? actifs.map(a => avisCard(a, true)).join("") : `<div class="empty">Aucun avis en cours sur cette FAB.</div>`}</div>
-   <div class="card" style="margin-top:14px"><h3>Écarts sur cette FAB (${ecarts.length})</h3><p class="small muted" style="margin:2px 0 8px">Tous les écarts documentés avec ce numéro de FAB, ouverts ou fermés, avec leur solution.</p>
-     ${lignesE || `<div class="empty">Aucun écart documenté avec ce numéro de FAB.</div>`}</div>
+   <div class="card" style="margin-top:14px"><h3>Écarts ${proj ? "du projet" : "sur cette FAB"} (${ecarts.length})</h3><p class="small muted" style="margin:2px 0 8px">Tous les écarts documentés avec ce numéro${proj ? " de projet ou une de ses FAB" : " de FAB"}, ouverts ou fermés, avec leur solution.</p>
+     ${lignesE || `<div class="empty">Aucun écart documenté avec ce numéro.</div>`}</div>
    ${leves.length ? `<div class="card" style="margin-top:14px"><h3>Avis levés (${leves.length})</h3>${leves.map(a => avisCard(a, true)).join("")}</div>` : ""}`;
 }
 
@@ -1949,7 +1989,7 @@ function ctOptions(typeId, sel) {
   const l = (REF.causeTypes || []).filter(c => c.typeId === Number(typeId) && (c.actif || c.id === sel));
   return `<option value="">${l.length ? "Autre, à classer par le groupe AC" : "À classer par le groupe AC"}</option>` + l.map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.nom)}</option>`).join("");
 }
-function ctSync(typeId) { const s = $("#d-ct"); if (s) s.innerHTML = ctOptions(typeId, null); }
+function ctSync(typeId) { const s = $("#d-ct"); if (s) s.innerHTML = ctOptions(typeId, null); const l = $("#d-ct-l"); if (l) l.hidden = !(REF.causeTypes || []).some(c => c.typeId === Number(typeId) && c.actif); }
 
 /* ---------- Récidives : écarts semblables des 90 derniers jours ---------- */
 const acNorm = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
@@ -2043,7 +2083,7 @@ async function acCauseRecidive(e) {
     ${enCours ? "" : ` · <button class="lien-act" type="button" data-act="ac-envoyer" data-id="${e.id}">Envoyer au groupe AC…</button>`}</div>`;
   const typeCauses = (REF.causeTypes || []).filter(c => c.typeId === e.typeId && c.actif);
   return `<div class="ac-cr small">
-    <div><strong>Cause précise :</strong> ${e.causeType ? esc(e.causeType) : e.cause ? `<span class="pill warn">À classer</span>` : `<span class="muted">pas encore de cause</span>`}
+    <div><strong>Cause précise :</strong> ${e.causeType ? esc(e.causeType) : !e.cause ? `<span class="muted">pas encore de cause</span>` : typeCauses.length ? `<span class="pill warn">À classer</span>` : `<span class="muted">aucune liste encore pour ce type (le groupe AC la bâtit)</span>`}
       ${e.cause && typeCauses.length ? ` <select data-ac-ct="${e.id}" aria-label="Cause précise">${ctOptions(e.typeId, e.causeTypeId)}</select>` : ""}</div>
     <div><strong>Récidive :</strong> ${de ? `de <button class="lien-act" type="button" data-act="detail" data-id="${de.id}">${esc(de.no)}</button> · <button class="lien-act" type="button" data-act="ac-recid-x" data-id="${e.id}">retirer</button>`
       : `non · <button class="lien-act" type="button" data-act="ac-recid" data-id="${e.id}">c'est une récidive…</button>`}${e.nbRecidives ? ` · <span class="pill bad">${e.nbRecidives} récidive${e.nbRecidives > 1 ? "s" : ""} de cet écart</span>` : ""}</div>${acLigne}</div>`;
@@ -2084,7 +2124,7 @@ function acAClasser(ac) {
   const l = ac.ecarts.filter(e => e.cause && !e.causeTypeId).sort((a, b) => b.dateEcart.localeCompare(a.dateEcart));
   const prop = (REF.causeTypes || []).filter(c => c.proposee && c.actif);
   const types = REF.types || [];
-  const lignes = l.slice(0, 25).map(e => `<div class="ac-cl"><div><strong>${esc(e.no)}</strong> · ${esc(e.titre)}<div class="small muted">${esc(e.cause)}${e.causeDetail ? " · « " + esc(e.causeDetail) + " »" : ""}</div></div>
+  const lignes = l.slice(0, 25).map(e => `<div class="ac-cl"><div><button class="lien-act" type="button" data-act="detail" data-id="${e.id}" title="Ouvrir l'écart pour le lire"><strong>${esc(e.no)}</strong></button> · ${esc(e.titre)}<div class="small muted">${esc(e.cause)}${e.causeDetail ? " · « " + esc(e.causeDetail) + " »" : ""}</div></div>
     <select data-ac-classe="${e.id}" aria-label="Cause précise">${ctOptions(e.typeId, null).replace(/^<option value="">[^<]*<\/option>/, '<option value="">Choisir la cause précise…</option>')}</select>
     <span class="ac-new"><input data-ac-nom="${e.id}" maxlength="80" placeholder="ou nouvelle cause" aria-label="Nouvelle cause précise"><button class="btn small" type="button" data-act="ac-cree" data-id="${e.id}" data-type="${e.typeId}">Créer</button></span></div>`).join("");
   return `<p class="small muted" style="margin:0 0 8px">Écarts dont la cause (6M) est connue, mais pas encore rangée dans la liste fermée. Choisissez une cause existante, ou créez-en une si le cas revient.</p>
@@ -2107,7 +2147,7 @@ function acProjets(ac) {
     ${j.nbActions ? `<div class="small" style="margin-top:4px">${j.nbFaites} / ${j.nbActions} sous-action(s) faite(s)${j.nbRetard ? ` · <span class="pill bad">${j.nbRetard} en retard</span>` : ""}${j.nbEcarts ? ` · ${j.nbEcarts} écart(s) lié(s)` : ""}</div>` : j.nbEcarts ? `<div class="small" style="margin-top:4px">${j.nbEcarts} écart(s) lié(s) · aucune sous-action encore</div>` : ""}
     ${j.point ? `<div class="small" style="margin-top:4px"><strong>Point :</strong> ${esc(j.point)}</div>` : ""}</div>`;
   return `<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn small" type="button" data-act="ac-projet-new">+ Nouveau projet</button></div>
-    ${act.length ? act.map(carte).join("") : `<div class="empty">Aucun projet en cours. Choisissez une récurrence ci-dessus et cliquez « Projet ».</div>`}
+    ${act.length ? act.map(carte).join("") : `<div class="empty">Aucun projet en cours. Partez d'une récurrence (rencontre du groupe AC, bouton « Projet ») ou cliquez « + Nouveau projet ».</div>`}
     ${fini.length ? `<details style="margin-top:8px"><summary class="small">Projets terminés ou abandonnés (${fini.length})</summary>${fini.map(carte).join("")}</details>` : ""}`;
 }
 function acProcedures(ac) {
@@ -2119,7 +2159,22 @@ function acProcedures(ac) {
 }
 function acBloc(b, ac) {
   if (!ac) return `<div class="empty">Chargement…</div>`;
-  return b === "ac_recus" ? acRecus(ac) : b === "recurrences" ? acRecurrences(ac) : b === "a_classer" ? acAClasser(ac) : b === "projets" ? acProjets(ac) : acProcedures(ac) + acLeconsBarre(ac);
+  return `<p class="ac-quoi small">${esc(AC_QUOI[b] || "")}</p>` + (b === "ac_recus" ? acRecus(ac) : b === "recurrences" ? acRecurrences(ac) : b === "a_classer" ? acAClasser(ac) : b === "projets" ? acProjets(ac) : acProcedures(ac) + acLeconsBarre(ac));
+}
+/* Ce qu'on fait à chaque point de la rencontre du groupe AC */
+const AC_QUOI = {
+  ac_recus: "À faire : cliquez le numéro pour lire l'écart. Décidez ensuite : en faire un projet (nouveau ou rattaché à un projet en cours) ou ne pas le retenir, en disant pourquoi.",
+  recurrences: "À faire : repérez en haut du Pareto la cause qui revient le plus ou coûte le plus. « Voir » montre les écarts; « Projet » lance un projet d'amélioration sur cette cause.",
+  a_classer: "À faire : cliquez le numéro pour lire l'écart, puis choisissez sa cause précise dans la liste. Si aucune ne convient et que le cas risque de revenir, créez la cause. C'est ce qui donne de vraies tendances.",
+  projets: "À faire : pour chaque projet en cours, faites le point (étape PDCA, échéance, sous-actions en retard). Ouvrez l'A3 pour le travailler; il est aussi dans l'onglet « Projets AC ».",
+  procedures: "À faire : vérifiez que chaque procédure modifiée a été montrée aux équipes, puis cochez « Déployée »."
+};
+/* Onglet « Projets AC » : tous les projets d'amélioration, pour les travailler d'une rencontre à l'autre */
+async function vProjetsAC() {
+  if (!Api.projetsAC) return `<div class="empty">Les projets ne sont pas offerts dans ce mode.</div>`;
+  const ac = await acCharger();
+  return `<h2 style="margin:0 0 4px">Projets d'amélioration</h2><p class="small muted" style="margin:0 0 12px">Un projet se travaille sur plusieurs rencontres : ouvrez son A3, il s'enregistre au fur et à mesure. Modifier est réservé au groupe d'amélioration continue et au responsable du projet.</p>
+    <div class="card">${acProjets(ac)}</div>`;
 }
 function acLeconsBarre(ac) {
   if (!ac.lec) return "";
@@ -2258,7 +2313,7 @@ async function vProjetAC() {
   const cands = ecarts.filter(e => !j.ecarts.includes(e.id) && (j.causeTypeId ? e.causeTypeId === j.causeTypeId : true)).slice(0, 40);
   const procs = lies.filter(e => e.procedureModifiee);
   const typeNom = id => ((REF.types || []).find(t => t.id === id) || {}).nom || "";
-  return `<div class="a3"><div class="row between no-print" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="ac-retour">← Groupe d'amélioration continue</button>
+  return `<div class="a3"><div class="row between no-print" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><span class="row" style="gap:6px"><button class="btn" type="button" data-act="ac-retour-projets">← Projets AC</button><button class="btn" type="button" data-act="ac-retour">Groupe d'amélioration continue</button></span>
       <div class="row" style="gap:6px"><span class="small muted">Enregistré automatiquement</span>${j.statut === "termine" && Api.lecons ? `<button class="btn" type="button" data-act="l-de-projet" data-id="${j.id}">Tirer une leçon</button>` : ""}<button class="btn" type="button" data-act="a3-print">Imprimer l'A3</button></div></div>
     <div class="a3-head"><div style="flex:1;min-width:240px"><div class="small muted">A3 · Projet d'amélioration · Groupe AC</div><input class="a3-titre" data-a3="titre" value="${esc(j.titre)}" maxlength="120" ${ro} aria-label="Titre du projet"></div>
       <div class="a3-meta"><label>Responsable<input data-a3="responsable" list="dl-pers" value="${esc(j.responsable || "")}" ${ro}></label>
@@ -2311,9 +2366,10 @@ document.addEventListener("change", async ev => {
   else if (el.dataset.pa) { try { await Api.majProjetAction({ id: Number(el.dataset.pa), [el.dataset.f]: el.value }); render(); } catch (err) { alertBox(err.message); render(); } }
 });
 document.addEventListener("click", async ev => {
-  const a = ev.target.closest("[data-act^='a3-'], [data-act='ac-a3'], [data-act='ac-retour'], [data-act='ac-envoyer'], [data-act^='ac-dec-']"); if (!a) return; const act = a.dataset.act;
+  const a = ev.target.closest("[data-act^='a3-'], [data-act='ac-a3'], [data-act='ac-retour'], [data-act='ac-retour-projets'], [data-act='ac-envoyer'], [data-act^='ac-dec-']"); if (!a) return; const act = a.dataset.act;
   try {
     if (act === "ac-a3") acOuvrirA3(Number(a.dataset.id));
+    else if (act === "ac-retour-projets") { ui.acProjet = null; location.hash = "projets"; }
     else if (act === "ac-retour") { ui.acProjet = null; ui.meeting = "AC"; ui.suite = null; location.hash = "rencontres"; }
     else if (act === "ac-envoyer") acEnvoyer(Number(a.dataset.id));
     else if (act === "ac-dec-projet") await acDecider(Number(a.dataset.id), "projet");
@@ -3255,7 +3311,7 @@ const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const STATUT = { Ouvert: "Ouvert", RetourT1: "Retour au T1", Ferme: "Fermé", Annule: "Annulé" };
 const ASTATUT = { AFaire: "À faire", EnCours: "En cours", Fait: "Fait", Annule: "Annulé" };
 const SSTATUT = { ADecider: "À décider", Planifie: "Planifié", EnCours: "En cours", Termine: "Terminé" };
-const ROUTES = [["accueil", "Accueil"], ["rencontres", "Rencontres"], ["ecarts", "Écarts"], ["fab", "Fiches FAB"], ["actions", "Actions"], ["gemba", "Gemba"], ["sst", "SST"], ["lecons", "Connaissances"], ["tableaux", "Tableaux de bord"], ["journal", "Journal"], ["sante", "Santé du DMS"], ["admin", "Administration"]];
+const ROUTES = [["accueil", "Accueil"], ["rencontres", "Rencontres"], ["ecarts", "Écarts"], ["fab", "Fiches FAB"], ["actions", "Actions"], ["gemba", "Gemba"], ["sst", "SST"], ["lecons", "Connaissances"], ["projets", "Projets AC"], ["tableaux", "Tableaux de bord"], ["journal", "Journal"], ["sante", "Santé du DMS"], ["admin", "Administration"]];
 
 let REF = null, ME = null, RENC = null;
 const ui = { meeting: null, run: null, fE: { dept: "", statut: "actifs", strate: "", cat: "", q: "", vue: "registre", etiquette: "", annee: "" }, fA: { responsable: "", statut: "ouvertes" }, tbDept: "", tbMesure: "heures", tbJours: 28, tbVue: "dms", pbi: null };
@@ -3277,11 +3333,17 @@ const myDepts = () => { const t = myTeams().map(eq).filter(Boolean); if (t.some(
 const inTeamScope = (e, t) => t.strate === 1 ? e.equipeOrigine === t.code : t.strate === 2 ? t.depts.includes(e.dept) : true;
 const sev = e => { const h = e.minutes / 60, j = e.jours || 0; if (e.cat === "S" || h >= 4 || j >= 5 || e.cout >= 2000) return 3; if (h >= 1 || j >= 1 || e.cout >= 500) return 2; return 1; };
 /* Unité des pertes : minutes (par défaut) ou jours de retard (Vision), réglée par département dans Administration */
-const deptJours = c => ((REF.departements || []).find(d => d.code === c) || {}).unite === "jour";
+const deptInfo = c => (REF.departements || []).find(d => d.code === c) || {};
+const deptJours = c => deptInfo(c).unite === "jour";
+/* Unité choisie pour un département : minutes, heures ou jours (Administration > Barèmes) */
+const UNITES = { min: ["Minutes", "min", "Minutes perdues"], heure: ["Heures", "h", "Heures perdues"], jour: ["Jours", "j", "Jours perdus (retard sur l'échéancier)"] };
+const uniteDe = c => UNITES[deptInfo(c).unite] ? deptInfo(c).unite : "min";
+const seuilTxt = c => { const d = deptInfo(c), u = uniteDe(c); const t = d.seuilTemps == null ? (REF.bareme || {}).minutesMin : d.seuilTemps, k = d.seuilCout == null ? (REF.bareme || {}).coutMin : d.seuilCout;
+  return `${nf(Number(t), 2)} ${u === "jour" ? (Number(t) > 1 ? "jours" : "jour") : UNITES[u][1]} ou ${nf(Number(k), 0)} $`; };
 const enJours = e => e.jours != null;
 const fmtJ = j => nf(j, j % 1 ? 1 : 0) + (j > 1 ? " jours" : " jour");
-const perteTxt = e => enJours(e) ? fmtJ(e.jours) + (e.jours > 1 ? " perdus" : " perdu") : e.minutes + " min perdues";
-const perteCourt = e => enJours(e) ? nf(e.jours, e.jours % 1 ? 1 : 0) + " j" : e.minutes + " min";
+const perteTxt = e => enJours(e) ? fmtJ(e.jours) + (e.jours > 1 ? " perdus" : " perdu") : e.unite === "heure" ? nf(e.minutes / 60, 2) + " h perdue" + (e.minutes > 60 ? "s" : "") : e.minutes + " min perdues";
+const perteCourt = e => enJours(e) ? nf(e.jours, e.jours % 1 ? 1 : 0) + " j" : e.unite === "heure" ? nf(e.minutes / 60, 2) + " h" : e.minutes + " min";
 const ROUTES_CACHEES = ["projet", "structure"];
 const ROUTES_SST = ["sst", "gemba"];
 const ROUTES_ECARTS = ["ecarts", "actions"];
@@ -3296,16 +3358,18 @@ async function boot() {
   let s = null; try { s = await Api.session(); } catch (e) {}
   if (!s) { showLogin(); return; }
   try {
-    [ME, REF, RENC] = await Promise.all([Api.moi(), Api.referentiels(), Api.rencontres()]);
+    [ME, REF] = await Promise.all([Api.moi(), Api.referentiels()]);
+    const complet = ME.profil !== "ecarts";
+    RENC = complet ? await Api.rencontres() : [];
     if (typeof acRefCauses === "function") await acRefCauses();
-    await chargerSuites();
+    if (complet) await chargerSuites();
   } catch (err) {
     await Api.deconnexion(); showLogin(err.message); return; }
   const cfg = window.DMS_CONFIG;
   $("#version").textContent = `v${cfg.version} · ${cfg.dateVersion}`;
   renderWho();
   try { const k = "dms-escalades", d = Number(sessionStorage.getItem(k) || 0); if (Api.verifierEscalades && Date.now() - d > 3600e3) { sessionStorage.setItem(k, String(Date.now())); Api.verifierEscalades().catch(() => {}); } } catch (e) {}
-  if (Api.wrikeScan && !window.__wrikeScan) { window.__wrikeScan = true; Api.wrikeScan(false).catch(() => {}); }
+  if (Api.wrikeScan && ME.profil !== "ecarts" && !window.__wrikeScan) { window.__wrikeScan = true; Api.wrikeScan(false).catch(() => {}); }
   if (!ui.meeting && RENC.length) ui.meeting = (RENC.find(r => myTeams().includes(r.equipe)) || RENC[0]).code;
   render();
 }
@@ -3334,7 +3398,7 @@ function renderWho() {
   $("#who").innerHTML = `${typeof clocheHtml === "function" ? clocheHtml() : ""}<span>${esc(ME.nom)}</span><span class="tag">${esc(ME.role || "")}</span>${themeBtn()}<button class="btn small" type="button" data-act="logout">Se déconnecter</button>`;
 }
 function renderTabs() {
-  $("#tabs").innerHTML = ROUTES.filter(r => (r[0] !== "admin" || ME.admin) && (r[0] !== "sante" || ME.admin || ME.pilotage) && (r[0] !== "journal" || Api.journal) && (r[0] !== "sst" || Api.sstDonnees) && (ME.profil !== "sst" || ROUTES_SST.includes(r[0])) && (ME.profil !== "ecarts" || ROUTES_ECARTS.includes(r[0]))).map(([k, l]) => `<a href="#${k}" ${route() === k ? 'aria-current="page"' : ""}>${l}</a>`).join("")
+  $("#tabs").innerHTML = ROUTES.filter(r => (r[0] !== "admin" || ME.admin) && (r[0] !== "sante" || ME.admin || ME.pilotage) && (r[0] !== "journal" || Api.journal) && (r[0] !== "sst" || Api.sstDonnees) && (r[0] !== "projets" || Api.projetsAC) && (ME.profil !== "sst" || ROUTES_SST.includes(r[0])) && (ME.profil !== "ecarts" || ROUTES_ECARTS.includes(r[0]))).map(([k, l]) => `<a href="#${k}" ${route() === k ? 'aria-current="page"' : ""}>${l}</a>`).join("")
     + (Api.avisFab && ME.profil !== "ecarts" ? `<form id="f-fab-top" class="tab-search" role="search"><input placeholder="FAB ou projet" aria-label="Rechercher une FAB ou un projet" maxlength="30"></form>` : "");
 }
 async function render() {
@@ -3342,7 +3406,7 @@ async function render() {
   const seq = ++renderSeq; const app = $("#app");
   if (!app.innerHTML) app.innerHTML = `<div class="loading">Chargement…</div>`;
   try {
-    const html = await ({ accueil: vAccueil, rencontres: vRencontres, ecarts: vEcarts, actions: vActions, fab: vFab, projet: typeof vProjetAC === "function" ? vProjetAC : () => "", gemba: vGemba, sst: typeof vSst === "function" ? vSst : () => "", sante: typeof vSante === "function" ? vSante : () => "", lecons: typeof vLecons === "function" ? vLecons : () => "", structure: typeof vStructure === "function" ? vStructure : () => "", tableaux: vTableaux, journal: vJournal, admin: vAdmin }[route()])();
+    const html = await ({ accueil: vAccueil, rencontres: vRencontres, ecarts: vEcarts, actions: vActions, fab: vFab, projet: typeof vProjetAC === "function" ? vProjetAC : () => "", projets: typeof vProjetsAC === "function" ? vProjetsAC : () => "", gemba: vGemba, sst: typeof vSst === "function" ? vSst : () => "", sante: typeof vSante === "function" ? vSante : () => "", lecons: typeof vLecons === "function" ? vLecons : () => "", structure: typeof vStructure === "function" ? vStructure : () => "", tableaux: vTableaux, journal: vJournal, admin: vAdmin }[route()])();
     if (seq === renderSeq) app.innerHTML = html;
   } catch (err) { if (seq === renderSeq) app.innerHTML = `<div class="error">${esc(err.message)}</div>`; }
   if (typeof majCloche === "function" && Date.now() - (render.cloche || 0) > 15000) { render.cloche = Date.now(); majCloche(); }
@@ -3371,7 +3435,7 @@ async function vAccueil() {
 
 /* ---------- Rencontres ---------- */
 async function vRencontres() {
-  const groups0 = [["PAN", "Panneaux"], ["MOT", "Moteurs"], ["VIS", "Vision"], ["DES", "Conception et dessin"], ["PRJ", "Projets et chantiers"], [null, "Direction"]];
+  const groups0 = [["PAN", "Panneaux"], ["MOT", "Moteurs"], ["VIS", "Vision"], ["DES", "Conception et dessin"], ["SRV", "Service"], ["PRJ", "Projets et chantiers"], [null, "Direction"]];
   const aside = groups0.map(([g, l]) => { const rs = RENC.filter(r => r.dept === g && eq(r.equipe)); return rs.length ? `<div class="dept">${l}</div>` + rs.map(r => `<button type="button" class="meet-item" data-act="meet" data-code="${r.code}" aria-pressed="${!ui.suite && ui.meeting === r.code}"><span class="n">${esc(r.nom)}</span> <span class="pill lvl">T${eq(r.equipe).strate}</span><div class="f">${esc(r.frequence)} · ${r.dureeMin} min</div></button>`).join("") : ""; }).join("");
   if (ui.tenue && typeof vBilan === "function") return vBilan();
   const m = RENC.find(r => r.code === ui.meeting);
@@ -3458,13 +3522,13 @@ function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd, ced
     const cedH = "";
     return plan + cedH + (ks.length ? kpiTiles(ks, depts.length > 1) : `<div class="muted small">Aucun KPI ${L} défini pour cette équipe.</div>`)
       + `<div class="row between" style="margin:10px 0 8px"><span class="muted small">${l.length ? l.length + " écart(s) " + L + " à traiter à ce niveau, les plus graves d'abord." : "Aucun écart " + L + " à traiter à ce niveau."}</span><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" data-cat="${L}" type="button">+ Documenter un écart ${L}</button></div>`
-      + l.map(e => ecartCard(e, true)).join("") + surveillanceHtml(t, ecarts, L) + (L === "D" && wd && typeof wdHtml === "function" ? wdHtml(wd.filter(d => depts.includes(d.dept)), depts) : "") + ractPoint(L, m, ractions, ecarts); }
+      + l.map(e => ecartCard(e, true)).join("") + surveillanceHtml(t, ecarts, L) + visiblesHtml(t, ecarts, L) + (L === "D" && wd && typeof wdHtml === "function" ? wdHtml(wd.filter(d => depts.includes(d.dept)), depts) : "") + ractPoint(L, m, ractions, ecarts); }
   if (b === "securite") { const l = scope.filter(e => e.cat === "S" && e.statut !== "Ferme"); const jsa = kpi.filter(k => depts.includes(k.dept) && k.nom === "Jours sans accident");
     return (typeof slotCroix === "function" ? `<div style="margin-bottom:10px">${slotCroix(depts, null, true)}</div>` : "") + `<div class="row" style="margin-bottom:8px">${jsa.map(k => `<span class="pill ${kpiState(k) === "ok" ? "ok" : "warn"}">${esc(deptNom(k.dept))} : ${nf(last(k), 0)} jours sans accident</span>`).join(" ")}</div>` + ((sk => sk.length ? `<div style="margin-bottom:10px">${kpiTiles(sk, depts.length > 1)}</div>` : "")(kpi.filter(k => depts.includes(k.dept) && k.cat === "S" && k.nom !== "Jours sans accident")))
       + (t.strate <= 2 ? `<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" data-cat="S" type="button">+ Documenter un écart S</button></div>` : "")
       + (l.length ? l.map(e => ecartCard(e, e.equipeCourante === t.code)).join("") : `<div class="empty">Aucun écart de sécurité ouvert.</div>`) + ractPoint("S", m, ractions, ecarts); }
   if (b === "ecarts") { const l = ecarts.filter(e => e.equipeCourante === t.code && e.statut === "Ouvert").sort((a, c) => sev(c) - sev(a));
-    return `<div class="row between" style="margin-bottom:8px"><span class="muted small">${l.length} écart(s) à traiter à ce niveau, les plus graves d'abord.</span><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" type="button">+ Documenter un écart</button></div>` + (l.length ? l.map(e => ecartCard(e, true)).join("") : `<div class="empty">Rien à traiter à ce niveau.</div>`) + surveillanceHtml(t, ecarts, null); }
+    return `<div class="row between" style="margin-bottom:8px"><span class="muted small">${l.length} écart(s) à traiter à ce niveau, les plus graves d'abord.</span><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" type="button">+ Documenter un écart</button></div>` + (l.length ? l.map(e => ecartCard(e, true)).join("") : `<div class="empty">Rien à traiter à ce niveau.</div>`) + surveillanceHtml(t, ecarts, null) + visiblesHtml(t, ecarts, null); }
   if (b === "retours") { const l = ecarts.filter(e => e.equipeOrigine === t.code && e.statut === "RetourT1");
     return l.length ? l.map(e => `<div class="ecart retour"><div class="stripe"></div><div class="body"><div class="title">${esc(e.titre)}</div><div class="meta"><span>${e.no}</span><span>Réglé au T${e.strateReglement}, le ${fmtD(e.dateReglement)}</span></div><div class="small" style="margin-top:4px"><strong>Solution :</strong> ${esc(e.solution)}${e.procedureModifiee ? ` <span class="pill warn">Procédure modifiée : ${esc(e.procedureNom)}</span>` : ""}</div></div><div class="acts"><button class="btn small primary" data-act="retour-lu" data-id="${e.id}" type="button">Lu à l'équipe</button></div></div>`).join("") : `<div class="empty">Aucune solution en attente de lecture.</div>`; }
   if (b === "actions") { const l = actions.filter(a => depts.includes(a.dept) && a.echeance <= isoPlus(7)); return l.length ? actionsTable(l) : `<div class="empty">Aucune action due cette semaine.</div>`; }
@@ -3528,9 +3592,16 @@ function surveillanceHtml(t, ecarts, L) {
   return `<div class="surv"><div class="small"><strong>Sous surveillance aux niveaux inférieurs (${l.length})</strong> · graves ou en attente. L'écart reste à son équipe : vous pouvez l'aider ou le prendre.</div>
    <ul class="list-plain" style="margin-top:6px">${l.map(e => `<li><span><strong>${esc(e.no)}</strong> · ${esc(e.titre)} <span class="small muted">· ${esc((eq(e.equipeCourante) || {}).nom || "")}</span> ${alertesEcart(e)}</span><button class="btn small" type="button" data-act="detail" data-id="${e.id}">Ouvrir</button></li>`).join("")}</ul></div>`;
 }
+/* Écarts rendus visibles à ce niveau sans y être déplacés : on les ouvre, on les lit, puis « Lu » */
+function visiblesHtml(t, ecarts, L) {
+  const l = ecarts.filter(e => e.visibleALire && e.visibleEquipe === t.code && (!L || e.cat === L));
+  if (!l.length) return "";
+  return `<div class="surv vis"><div class="small"><strong>À lire : visibles du niveau inférieur (${l.length})</strong> · l'écart reste à son équipe. Ouvrez-le, ajoutez une action ou un commentaire au besoin, puis cliquez « Lu ».</div>
+   <ul class="list-plain" style="margin-top:6px">${l.map(e => `<li><span><strong>${esc(e.no)}</strong> · ${esc(e.titre)} <span class="small muted">· ${esc((eq(e.equipeCourante) || {}).nom || "")} · ${perteCourt(e)}${e.cout ? " · " + e.cout.toLocaleString("fr-CA") + " $" : ""}</span></span><span class="row" style="gap:6px"><button class="btn small" type="button" data-act="detail" data-id="${e.id}">Ouvrir</button><button class="btn small primary" type="button" data-act="vis-lu" data-id="${e.id}">Lu</button></span></li>`).join("")}</ul></div>`;
+}
 function ecartCard(e, withActs) { const t = eq(e.equipeCourante);
   return `<div class="ecart sev${sev(e)}"><div class="stripe"></div><div class="body"><div class="row" style="gap:8px"><span class="sq">${e.cat}</span><span class="title">${esc(e.titre)}</span>${e.equipeCourante !== e.equipeOrigine ? `<span class="pill lvl">Escaladé depuis ${esc(eq(e.equipeOrigine).nom)}</span>` : ""}${alertesEcart(e)}</div>
-  <div class="meta"><span>${e.no}</span><span>${fmtD(e.dateEcart)} (${e.ageJours} j)</span><span class="num">${perteTxt(e)}</span>${e.cout ? `<span class="num">${e.cout.toLocaleString("fr-CA")} $</span>` : ""}<span>${esc(deptNom(e.dept))}</span>${e.nbActionsOuvertes ? `<span>${e.nbActionsOuvertes} action(s) ouverte(s)</span>` : ""}${e.recidiveDe ? `<span class="pill bad">Récidive</span>` : ""}${e.nbRecidives ? `<span class="pill bad">${e.nbRecidives} récidive(s)</span>` : ""}${e.nbCommentaires ? `<span>💬 ${e.nbCommentaires}</span>` : ""}</div>
+  <div class="meta"><span>${e.no}</span><span>${fmtD(e.dateEcart)} (${e.ageJours} j)</span><span class="num">${perteTxt(e)}</span>${e.cout ? `<span class="num">${e.cout.toLocaleString("fr-CA")} $</span>` : ""}<span>${esc(deptNom(e.dept))}</span>${e.responsable ? `<span>Resp. : ${esc(e.responsable)}</span>` : ""}${e.horsDms ? `<span class="pill neutral">Hors DMS</span>` : ""}${e.nbActionsOuvertes ? `<span>${e.nbActionsOuvertes} action(s) ouverte(s)</span>` : ""}${e.recidiveDe ? `<span class="pill bad">Récidive</span>` : ""}${e.nbRecidives ? `<span class="pill bad">${e.nbRecidives} récidive(s)</span>` : ""}${e.nbCommentaires ? `<span>💬 ${e.nbCommentaires}</span>` : ""}</div>
   <div class="small" style="margin-top:3px">${esc(e.description)}</div></div>
   <div class="acts">${withActs && e.statut === "Ouvert" ? `<button class="btn small primary" data-act="regler" data-id="${e.id}" type="button">Régler à ce niveau</button>${t.parent ? `<button class="btn small" data-act="escalader" data-id="${e.id}" type="button">Escalader au T${t.strate + 1}</button>` : ""}${!(e.nbTransferts > 0) && REF.equipes.some(x => x.strate === t.strate && x.code !== t.code && x.actif !== false && x.code !== "AC") ? `<button class="btn small" data-act="transferer" data-id="${e.id}" type="button">Transférer</button>` : ""}` : ""}<button class="btn small" data-act="detail" data-id="${e.id}" type="button">Ouvrir</button></div></div>`; }
 function actionsTable(list) {
@@ -3588,7 +3659,8 @@ function journalTable(list) {
 /* ---------- Écarts ---------- */
 async function vEcarts() {
   const f = ui.fE; const arch = f.vue === "archives"; const [list] = await Promise.all([Api.ecarts(Object.assign({}, f, { statut: arch ? "" : f.statut })), typeof chargerEtiquettes === "function" ? chargerEtiquettes() : null]);
-  return `<div class="row between"><div class="row"><h2>${arch ? "Archives des écarts" : "Registre des écarts"}</h2>${typeof ongletsEcarts === "function" ? ongletsEcarts(f) : ""}</div><div class="row"><button class="btn" data-act="csv" type="button">Exporter (CSV)</button><button class="btn primary" data-act="new" type="button">+ Documenter un écart</button></div></div>
+  return `<div class="row between"><div class="row"><h2>${arch ? "Archives des écarts" : ME.profil === "ecarts" ? "Mes écarts" : "Registre des écarts"}</h2>${typeof ongletsEcarts === "function" ? ongletsEcarts(f) : ""}</div><div class="row"><button class="btn" data-act="csv" type="button">Exporter (CSV)</button><button class="btn primary" data-act="new" type="button">+ Documenter un écart</button></div></div>
+  ${ME.profil === "ecarts" && !arch ? `<p class="small muted" style="margin:4px 0 0">Les écarts que vous avez documentés, dont vous êtes responsable ou sur lesquels vous êtes collaborateur.</p>` : ""}
   ${arch ? `<p class="small muted" style="margin:4px 0 0">Écarts fermés depuis plus longtemps que le délai d'archivage. Tout leur historique reste consultable : cliquez sur une ligne.</p>` : ""}
   <div class="filters"><select id="fe-dept" aria-label="Département">${opt([["", "Tous les départements"], ...REF.departements.map(d => [d.code, d.nom])], f.dept)}</select>
   ${arch ? "" : `<select id="fe-statut" aria-label="Statut">${opt([["actifs", "Actifs (pas fermés)"], ["", "Tous les statuts"], ["Ouvert", "Ouvert"], ["RetourT1", "Retour au T1"], ["Ferme", "Fermé"]], f.statut)}</select>`}
@@ -3602,21 +3674,28 @@ async function vEcarts() {
 }
 
 /* ---------- Actions ---------- */
+/* Écarts dont je suis responsable, et ceux où je suis collaborateur */
+function mesEcartsCarte(titre, aide, l) {
+  return `<div class="card" style="margin-bottom:14px"><h3 style="margin-bottom:4px">${titre} (${l.length})</h3><p class="small muted" style="margin:0 0 8px">${aide}</p>
+   ${l.length ? `<div class="scroll"><table class="t"><thead><tr><th>No</th><th>Écart</th><th>Département</th><th>Pertes</th><th>Statut</th><th>Actions ouvertes</th></tr></thead><tbody>${l.map(e => `<tr class="click" data-act="detail" data-id="${e.id}"><td class="num">${e.no}</td><td>${esc(e.titre)}${e.visibleALire ? ` <span class="pill warn">À lire</span>` : ""}</td><td>${esc(deptNom(e.dept))}</td><td class="num">${perteCourt(e)}${e.cout ? " · " + e.cout.toLocaleString("fr-CA") + " $" : ""}</td><td>${statutPill(e)}</td><td class="num">${e.nbActionsOuvertes || ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Aucun.</div>`}</div>`;
+}
 async function vActions() {
-  const f = ui.fA; const [list, all] = await Promise.all([Api.actions(f), Api.actions({ statut: "retard" })]);
+  const f = ui.fA; const [list, all, mes] = await Promise.all([Api.actions(f), Api.actions({ statut: "retard" }), Api.ecarts({ statut: "actifs" })]);
+  const resp = mes.filter(e => e.responsableMoi), collab = mes.filter(e => e.collabore && !e.responsableMoi);
   return `<div class="row between"><h2>Plans d'action</h2><span class="pill ${all.length ? "bad" : "ok"}">${all.length} action(s) en retard</span></div>
+  <div class="two" style="margin:10px 0 0">${mesEcartsCarte("Écarts dont je suis responsable", "C'est à vous de les faire avancer jusqu'au règlement.", resp)}${mesEcartsCarte("Écarts où je suis collaborateur", "Vous êtes abonné : vous les suivez et recevez les avis.", collab)}</div>
   <div class="filters"><select id="fa-resp" aria-label="Responsable">${opt([["", "Tous les responsables"], [ME.nom, "Mes actions"], ...REF.personnes.filter(p => p.nom !== ME.nom).map(p => [p.nom, p.nom])], f.responsable)}</select>
   <select id="fa-statut" aria-label="Statut">${opt([["ouvertes", "Ouvertes"], ["retard", "En retard"], ["", "Toutes"]], f.statut)}</select>
   <span class="muted small">Cliquez sur une action pour ouvrir l'écart et la faire avancer. Les actions confiées à quelqu'un apparaissent dans sa cloche, en haut à droite.</span></div>
   <div class="card"><h3 style="margin-bottom:8px">Actions des écarts</h3>${list.length ? actionsTable(list) : `<div class="empty">Aucune action.</div>`}</div>
-  ${await ractionsCard()}`;
+  ${ME.profil === "ecarts" ? "" : await ractionsCard()}`;
 }
 
 /* ---------- Tableaux de bord ---------- */
 async function vTableaux() {
   if (ui.tbVue === "pbi" && typeof vPowerBI === "function") return vPowerBI();
   const dep = ui.tbDept; const depuis = isoPlus(-ui.tbJours);
-  const [ecarts, kpi] = await Promise.all([Api.ecarts({ dept: dep }), Api.kpi(dep)]);
+  const [ecarts, kpi, tous] = await Promise.all([Api.ecarts({ dept: dep }), Api.kpi(dep), dep ? null : Api.ecarts({})]);
   const per = ecarts.filter(e => e.dateEcart >= depuis), open = ecarts.filter(e => e.statut !== "Ferme");
   const h = per.reduce((s, e) => s + e.minutes, 0) / 60, c = per.reduce((s, e) => s + e.cout, 0), jj = per.reduce((s, e) => s + (e.jours || 0), 0);
   const depJ = REF.departements.filter(d => d.unite === "jour" && (dep ? d.code === dep : deptsActifs().includes(d.code))), seulJours = !!dep && deptJours(dep);
@@ -3635,30 +3714,36 @@ async function vTableaux() {
   <div class="two"><div class="card"><h3 style="margin-bottom:8px">Pertes par département</h3><div class="bars">${byDept.map(([d, hh, n, u]) => `<div class="bar" style="grid-template-columns:100px 1fr 70px 80px"><span>${esc(d)}</span><span class="track"><span class="fill" style="width:${(hh / (u === "j" ? mxJ : mxD) * 100).toFixed(1)}%"></span></span><span class="num" style="text-align:right">${nf(hh)} ${u}</span><span class="num muted" style="text-align:right">${n} écart(s)</span></div>`).join("")}</div></div>
   <div class="card"><h3 style="margin-bottom:8px">Âge des écarts non fermés</h3><table class="t"><tbody>${buckets.map(([l, n]) => `<tr><td>${l}</td><td class="num" style="text-align:right">${n}</td></tr>`).join("")}</tbody></table>
   <h3 style="margin:12px 0 8px">Délai moyen de règlement</h3><table class="t"><thead><tr><th>Réglé au</th><th>Écarts</th><th>Jours en moyenne</th></tr></thead><tbody>${delai.map(([n, k, d]) => `<tr><td><span class="pill lvl">T${n}</span></td><td class="num">${k}</td><td class="num">${nf(d)}</td></tr>`).join("")}</tbody></table></div></div>
-  <div class="card" style="margin-top:14px"><h3 style="margin-bottom:8px">Procédures et méthodes EBI modifiées (${procs.length})</h3>${procs.length ? `<table class="t"><thead><tr><th>Procédure</th><th>Écart source</th><th>Réglé au</th></tr></thead><tbody>${procs.map(e => `<tr><td>${esc(e.procedureNom)}</td><td><button class="btn small" data-act="detail" data-id="${e.id}" type="button">${e.no}</button></td><td>T${e.strateReglement} · ${fmtD(e.dateReglement)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Aucune.</div>`}</div>`;
+  <div class="card" style="margin-top:14px"><h3 style="margin-bottom:8px">Procédures et méthodes EBI modifiées (${procs.length})</h3>${procs.length ? `<table class="t"><thead><tr><th>Procédure</th><th>Écart source</th><th>Réglé au</th></tr></thead><tbody>${procs.map(e => `<tr><td>${esc(e.procedureNom)}</td><td><button class="btn small" data-act="detail" data-id="${e.id}" type="button">${e.no}</button></td><td>T${e.strateReglement} · ${fmtD(e.dateReglement)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Aucune.</div>`}</div>
+  ${tous ? horsDmsCarte(tous.filter(e => e.horsDms && e.dateEcart >= depuis || e.horsDms && e.statut === "Ouvert")) : ""}`;
+}
+/* Écarts des départements hors DMS (Achats, Ventes, RH…) : suivis par leur responsable, sans équipe ni rencontre */
+const HORS_DMS_RETARD = 10;
+function horsDmsCarte(l) {
+  const deps = [...new Set(l.map(e => e.dept))].sort((a, b) => deptNom(a).localeCompare(deptNom(b)));
+  const retard = l.filter(e => e.statut === "Ouvert" && e.ageJours > HORS_DMS_RETARD);
+  return `<div class="card" style="margin-top:14px"><h3 style="margin-bottom:4px">Écarts hors DMS (${l.length})</h3><p class="small muted" style="margin:0 0 8px">Départements sans équipe ni rencontre : chaque écart est suivi par son responsable. « En retard » : ouvert depuis plus de ${HORS_DMS_RETARD} jours. Période choisie, plus tous ceux encore ouverts.</p>
+   ${l.length ? `<div class="scroll"><table class="t"><thead><tr><th>Département</th><th class="num">Écarts</th><th class="num">Ouverts</th><th class="num">En retard</th><th class="num">Heures</th><th class="num">Coût</th></tr></thead><tbody>${deps.map(d => { const x = l.filter(e => e.dept === d);
+     return `<tr><td>${esc(deptNom(d))}</td><td class="num">${x.length}</td><td class="num">${x.filter(e => e.statut === "Ouvert").length}</td><td class="num">${x.filter(e => retard.includes(e)).length ? `<span class="pill bad">${x.filter(e => retard.includes(e)).length}</span>` : 0}</td><td class="num">${nf(x.reduce((s, e) => s + (e.minutes || 0), 0) / 60)}</td><td class="num">${Math.round(x.reduce((s, e) => s + e.cout, 0)).toLocaleString("fr-CA")} $</td></tr>`; }).join("")}</tbody></table></div>
+   ${retard.length ? `<h3 style="margin:12px 0 6px">En retard</h3><ul class="list-plain">${retard.sort((a, b) => b.ageJours - a.ageJours).map(e => `<li><span><strong>${esc(e.no)}</strong> · ${esc(e.titre)} <span class="small muted">· ${esc(deptNom(e.dept))} · resp. ${esc(e.responsable || "—")} · ${e.ageJours} j</span></span><button class="btn small" type="button" data-act="detail" data-id="${e.id}">Ouvrir</button></li>`).join("")}</ul>` : ""}` : `<div class="empty">Aucun écart hors DMS sur la période.</div>`}</div>`;
 }
 
 /* ---------- Administration ---------- */
 async function vAdmin() {
   if (!ME.admin) return `<div class="error">Réservé à l'administrateur du DMS.</div>`;
-  const [ref, kpi] = await Promise.all([Api.referentiels(), (Api.kpiBanque ? Api.kpiBanque("") : Api.kpi(""))]); REF = ref; const b = ref.bareme;
+  const [ref, kpi] = await Promise.all([Api.referentiels(), (Api.kpiBanque ? Api.kpiBanque("") : Api.kpi(""))]); REF = ref;
   const fic = typeof carteFichiers === "function" ? await carteFichiers() : "";
   const esca = Api.parametresEscalade ? await Api.parametresEscalade().catch(() => null) : null;
-  const escaH = esca ? `<div class="card" style="margin-top:14px"><h3>Escalade automatique</h3><p class="small muted" style="margin:2px 0 8px">Le niveau supérieur est avisé, une seule fois, quand un écart ouvert dépasse le 2e barème ou attend trop longtemps à son niveau. L'écart reste à son équipe : c'est une alerte, pas un déplacement.</p>
-   <form id="f-esca" class="form"><label for="es-min">2e barème : minutes perdues<input id="es-min" type="number" min="1" value="${esca.minutes}"></label><label for="es-cout">2e barème : coût ($)<input id="es-cout" type="number" min="1" value="${esca.cout}"></label>
+  const escaH = esca ? `<div class="card" style="margin-top:14px"><h3>Escalade automatique : délais</h3><p class="small muted" style="margin:2px 0 8px">Le niveau supérieur est avisé, une seule fois, quand un écart ouvert dépasse le 2e barème de son département (tableau des barèmes) ou attend trop longtemps à son niveau. L'écart reste à son équipe : c'est une alerte, pas un déplacement.</p>
+   <form id="f-esca" class="form"><input type="hidden" id="es-min" value="${esca.minutes}"><input type="hidden" id="es-cout" value="${esca.cout}"><input type="hidden" id="es-jours" value="${esca.jours == null ? 5 : esca.jours}">
    <label for="es-d1">Délai au T1 (jours ouvrables)<input id="es-d1" type="number" min="1" value="${esca.delai1}"></label><label for="es-d2">Délai au T2 (jours ouvrables)<input id="es-d2" type="number" min="1" value="${esca.delai2}"></label>
-   <label for="es-d3">Délai au T3 (jours ouvrables)<input id="es-d3" type="number" min="1" value="${esca.delai3}"></label><label for="es-jours">2e barème : jours perdus (départements en jours)<input id="es-jours" type="number" min="1" max="365" value="${esca.jours == null ? 5 : esca.jours}"></label>
+   <label for="es-d3">Délai au T3 (jours ouvrables)<input id="es-d3" type="number" min="1" value="${esca.delai3}"></label>
    <div id="es-msg" class="full"></div><div class="full row" style="justify-content:flex-end"><button class="btn primary" type="submit">Enregistrer les seuils</button></div></form></div>` : "";
   return `<h2>Administration</h2>
   ${Api.rencontresAdmin ? `<div class="card" style="margin-top:12px"><div class="row between" style="gap:8px;flex-wrap:wrap"><div><h3>Structure : rencontres et équipes</h3><p class="small muted" style="margin:2px 0 0">Modifier les points des rencontres, leur ordre, leur durée et leurs liens (Wrike, Power BI), créer une rencontre ou une équipe, changer l'escalade.</p></div><a class="btn primary" href="#structure">Modifier la structure</a></div></div>` : ""}
   ${fic ? `<div style="margin-top:12px">${fic}</div>` : ""}
-  <div class="two" style="margin-top:12px"><div class="card"><h3>Barème</h3><p class="small muted">Sous le barème, l'écart se règle sur place sans fiche. L'enregistrement est refusé par le serveur.</p>
-   <form id="f-bareme" class="form"><label for="b-min">Minutes perdues (minimum)<input id="b-min" type="number" min="0" value="${b.minutesMin}"></label><label for="b-cout">Coût direct (minimum, $)<input id="b-cout" type="number" min="0" value="${b.coutMin}"></label>
-   <label class="check full" for="b-s"><input type="checkbox" id="b-s" ${b.securiteToujours ? "checked" : ""}>Un écart de sécurité se documente toujours</label><div class="full row" style="justify-content:flex-end"><button class="btn primary" type="submit">Enregistrer le barème</button></div></form>
-   <p class="small muted" style="margin:6px 0 0">Département en jours : 0,5 jour minimum, ou le coût direct.</p>
-   <h3 style="margin-top:14px">Unité des pertes</h3><p class="small muted" style="margin:2px 0 6px">Minutes perdues, ou jours de retard sur l'échéancier. Le changement vaut pour les nouveaux écarts ; ceux déjà documentés gardent leur unité.</p>
-   <table class="t"><tbody>${ref.departements.map(d => `<tr><td>${esc(d.nom)}</td><td><select data-act="dept-unite" data-code="${esc(d.code)}" aria-label="Unité des pertes, ${esc(d.nom)}">${opt([["min", "Minutes"], ["jour", "Jours"]], d.unite || "min")}</select></td></tr>`).join("")}</tbody></table></div>
-   <div class="card"><h3>Cascade et escalade</h3><table class="t" style="margin-top:6px"><thead><tr><th>Strate</th><th>Équipe</th><th>Escalade vers</th></tr></thead><tbody>${ref.equipes.map(t => `<tr><td><span class="pill lvl">T${t.strate}</span></td><td>${esc(t.nom)}</td><td>${t.parent ? esc(eq(t.parent).nom) : "Dernier niveau"}</td></tr>`).join("")}</tbody></table></div></div>
+  ${baremesCarte(ref)}
+  <div class="card" style="margin-top:12px"><h3>Cascade et escalade</h3><p class="small muted" style="margin:2px 0 6px">Équipes actives des départements du DMS. Les autres départements documentent leurs écarts sans équipe : ils sont suivis par leur responsable (Tableaux de bord, « Écarts hors DMS »).</p><div class="scroll"><table class="t" style="margin-top:6px"><thead><tr><th>Strate</th><th>Équipe</th><th>Escalade vers</th></tr></thead><tbody>${ref.equipes.filter(t => t.actif !== false).map(t => `<tr><td><span class="pill lvl">T${t.strate}</span></td><td>${esc(t.nom)}</td><td>${t.parent ? esc(eq(t.parent).nom) : "Dernier niveau"}</td></tr>`).join("")}</tbody></table></div></div>
   ${escaH}
   <div class="card" style="margin-top:14px"><h3>Types d'écart (liste fermée)</h3><p class="small muted">Désactiver un type le retire du formulaire sans toucher aux écarts déjà documentés.</p>
    <div class="kpis">${ref.categories.map(c => `<div class="kpi"><div class="k-l"><span class="sq">${c.code}</span>${esc(c.nom)}</div><div style="margin-top:6px;display:grid;gap:4px">${ref.types.filter(t => t.cat === c.code).map(t => `<label class="check" for="ty-${t.id}"><input type="checkbox" id="ty-${t.id}" data-act="type-actif" data-id="${t.id}" ${t.actif ? "checked" : ""}>${esc(t.nom)}</label>`).join("")}</div></div>`).join("")}</div>
@@ -3683,6 +3768,22 @@ async function vAdmin() {
 /* ---------- Fenêtres ---------- */
 let MODAL_SALE = false;
 /* ---------- Modifier une personne : équipes (sa vue), accès aux rencontres privées, rôle, admin, actif ---------- */
+/* Barème par département : unité, seuils, 2e barème (escalade) et numéros obligatoires */
+function baremesCarte(ref) {
+  const num = (code, k, v, step) => `<input type="number" min="0" step="${step || "any"}" data-bd="${esc(code)}" data-k="${k}" value="${v == null ? "" : esc(String(Number(v)))}" aria-label="${k}" style="width:78px">`;
+  const chk = (code, k, v) => `<input type="checkbox" data-bd="${esc(code)}" data-k="${k}" ${v ? "checked" : ""} aria-label="${k}">`;
+  return `<div class="card" style="margin-top:12px"><h3>Barèmes par département</h3>
+   <p class="small muted" style="margin:2px 0 8px">Sous le barème, l'écart se règle sur place, sans fiche : le serveur refuse l'enregistrement. Au-dessus du 2e barème, le niveau supérieur est avisé. Le temps se compte dans l'unité choisie. Changer l'unité ajuste le KPI « temps perdu » du département; les écarts déjà documentés gardent leur valeur.</p>
+   <div class="scroll"><table class="t bd-t"><thead><tr><th>Département</th><th>Unité</th><th>Barème : temps</th><th>Barème : coût ($)</th><th>2e barème : temps</th><th>2e barème : coût ($)</th><th>Sécurité toujours</th><th>FAB obligatoire</th><th>Projet obligatoire</th><th></th></tr></thead><tbody>
+   ${ref.departements.map(d => `<tr><td>${esc(d.nom)}${d.dms ? "" : ` <span class="small muted">(hors DMS)</span>`}</td><td><select data-bd="${esc(d.code)}" data-k="unite" aria-label="Unité, ${esc(d.nom)}">${opt(Object.entries(UNITES).map(([k, v]) => [k, v[0]]), d.unite || "min")}</select></td>
+     <td>${num(d.code, "seuilTemps", d.seuilTemps)}</td><td>${num(d.code, "seuilCout", d.seuilCout, 1)}</td><td>${num(d.code, "escaladeTemps", d.escaladeTemps)}</td><td>${num(d.code, "escaladeCout", d.escaladeCout, 1)}</td>
+     <td>${chk(d.code, "securiteToujours", d.securiteToujours)}</td><td>${chk(d.code, "exigeFab", d.exigeFab)}</td><td>${chk(d.code, "exigeProjet", d.exigeProjet)}</td><td><button class="btn small" type="button" data-act="bd-save" data-code="${esc(d.code)}">Enregistrer</button></td></tr>`).join("")}</tbody></table></div><div id="bd-msg" class="small" role="status"></div></div>`;
+}
+async function baremeEnregistrer(code) {
+  const v = {}; document.querySelectorAll(`[data-bd="${CSS.escape(code)}"]`).forEach(x => { v[x.dataset.k] = x.type === "checkbox" ? x.checked : x.value; });
+  await Api.majBaremeDept(Object.assign({ code }, v)); REF = await Api.referentiels();
+  const d = deptInfo(code); $("#bd-msg").innerHTML = `<div class="notice ok">Barème de ${esc(d.nom)} enregistré : ${esc(seuilTxt(code))}.</div>`;
+}
 async function persModal(id) {
   const ref = await Api.referentiels(); const p = ref.personnes.find(x => x.id === id); if (!p) return;
   const det = Api.personneDetail ? await Api.personneDetail(id) : { acces: [], privees: [] };
@@ -3762,52 +3863,91 @@ const marqueSale = ev => { const t = ev.target; if (!ev.isTrusted || !t.closest 
 document.addEventListener("input", marqueSale); document.addEventListener("change", marqueSale);
 const formErr = (id, m) => { const el = document.getElementById(id); if (el) el.innerHTML = `<div class="notice bad">${esc(m)}</div>`; };
 /* Un seul écran : l'écart, sa cause, ses actions et la suite (caucus, régler, escalader) */
+/* Personnes actives : pour choisir un responsable ou des collaborateurs */
+const persActives = () => REF.personnes.filter(p => p.actif !== false);
+/* Collaborateurs : on tape un nom, on le choisit dans la liste, il s'ajoute en étiquette */
+function collabHtml(deja) {
+  return `<div class="full"><label for="d-col-q">Collaborateurs abonnés à l'écart <span class="muted small">(ils suivent l'écart et reçoivent les avis)</span></label>
+   <div class="collab-pick"><span id="d-cols">${deja.map(n => `<span class="chip" data-n="${esc(n)}">${esc(n)}</span>`).join("")}</span>
+   <input id="d-col-q" list="dl-col" maxlength="80" placeholder="Taper un nom, puis le choisir…" autocomplete="off"><datalist id="dl-col">${persActives().filter(p => !deja.includes(p.nom)).map(p => `<option value="${esc(p.nom)}">${esc(p.role || "")}</option>`).join("")}</datalist></div></div>`;
+}
+function collabAjouter(nom) {
+  const p = persActives().find(x => x.nom.toLowerCase() === String(nom || "").trim().toLowerCase()), box = $("#d-cols"); if (!p || !box) return false;
+  if (![...box.querySelectorAll(".chip")].some(c => c.dataset.n === p.nom))
+    box.insertAdjacentHTML("beforeend", `<span class="chip" data-n="${esc(p.nom)}">${esc(p.nom)}<input type="checkbox" class="d-col" value="${esc(p.nom)}" checked hidden><button type="button" data-act="col-x" aria-label="Retirer ${esc(p.nom)}">✕</button></span>`);
+  MODAL_SALE = true; return true;
+}
+["input", "change"].forEach(t => document.addEventListener(t, ev => { if (ev.target.id === "d-col-q" && collabAjouter(ev.target.value)) ev.target.value = ""; }));
+/* Procédures : la liste vient des méthodes du Centre des connaissances et des noms déjà utilisés */
+let PROC_NOMS = null;
+async function procsRemplir() {
+  const dl = $("#dl-proc"); if (!dl || ME.profil === "ecarts") return;
+  if (!PROC_NOMS) { const [m, l] = await Promise.all([typeof metCharger === "function" ? metCharger().catch(() => null) : null, Api.ecarts({}).catch(() => [])]);
+    PROC_NOMS = [...new Set([...((m && m.methodes) || []).filter(x => x.statut !== "retiree").map(x => x.titre), ...l.map(e => e.procedureNom).filter(n => n && n !== "À nommer")].filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")); }
+  dl.innerHTML = PROC_NOMS.map(n => `<option value="${esc(n)}"></option>`).join("");
+}
+const ctAvec = typeId => (REF.causeTypes || []).some(c => c.typeId === Number(typeId) && c.actif);
+/* Un seul écran : l'écart, sa cause, ses actions et la suite (caucus, régler, escalader) */
 function detailsHtml(e) {
   e = e || {};
-  const pers = REF.personnes.filter(p => p.actif !== false);
   const deja = e.collaborateurs || [];
   return `<div class="full section-t">Cause et actions <span class="muted small">(si on les connaît déjà)</span></div>
   <label for="d-cause">Cause (6M)<select id="d-cause"><option value="">À déterminer</option>${REF.causes.map(c => `<option ${e.cause === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
   <label for="d-cd">Cause en une phrase<input id="d-cd" maxlength="140" value="${esc(e.causeDetail || "")}"></label>
-  ${typeof ctOptions === "function" ? `<label class="full" for="d-ct">Cause précise <span class="muted small">(liste du groupe AC; sinon « à classer »)</span><select id="d-ct" data-init="${e.causeTypeId || ""}">${ctOptions(e.typeId, e.causeTypeId || null)}</select></label>` : ""}
+  ${typeof ctOptions === "function" ? `<label class="full" for="d-ct" id="d-ct-l" ${ctAvec(e.typeId) ? "" : "hidden"}>Cause précise <span class="muted small">(liste du groupe AC)</span><select id="d-ct" data-init="${e.causeTypeId || ""}">${ctOptions(e.typeId, e.causeTypeId || null)}</select></label>` : ""}
   <div class="full">${(e.actions || []).length ? `<div class="small muted" style="margin-bottom:4px">Actions déjà inscrites</div><ul class="small" style="margin:0 0 8px;padding-left:18px">${e.actions.map(a => `<li>${a.horizon} · ${esc(a.texte)} · ${esc(a.responsable)} · ${fmtD(a.echeance)} · ${ASTATUT[a.statut]}</li>`).join("")}</ul>` : ""}
    <div class="small muted" style="margin-bottom:4px">Actions court (CT), moyen (MT) et long terme (LT)</div><div id="d-acts">${actRowHtml("CT")}</div><button class="btn small" type="button" data-act="add-act">+ Ajouter une action</button></div>
-  <div class="full"><div class="small muted" style="margin-bottom:4px">Collaborateurs abonnés à l'écart</div><div class="collabs">${pers.map(p => `<label class="check" for="dc-${p.id}"><input type="checkbox" class="d-col" value="${esc(p.nom)}" id="dc-${p.id}" ${deja.includes(p.nom) ? "checked disabled" : ""}>${esc(p.nom)}</label>`).join("")}</div></div>
+  ${collabHtml(deja)}
   <label class="check full" for="d-proc"><input type="checkbox" id="d-proc" ${e.procedureModifiee ? "checked" : ""}>La solution change une procédure ou une méthode EBI</label>
-  <label class="full" for="d-pn">Procédure touchée<input id="d-pn" maxlength="120" value="${esc(e.procedureNom || "")}" placeholder="Ex. Émission des dessins : vérification croisée"></label>`;
+  <label class="full" for="d-pn">Procédure touchée <span class="muted small">(choisissez dans la liste ou écrivez-la dans vos mots : le groupe AC uniformise les noms)</span><input id="d-pn" list="dl-proc" maxlength="120" value="${esc(e.procedureNom || "")}" placeholder="Ex. Émission des dessins : vérification croisée"><datalist id="dl-proc"></datalist></label>`;
 }
 function actRowHtml(h) {
-  return `<div class="act-row"><select class="a-h" aria-label="Horizon">${opt([["CT", "CT"], ["MT", "MT"], ["LT", "LT"]], h)}</select><input class="a-t" placeholder="Action" aria-label="Action" maxlength="160"><select class="a-r" aria-label="Responsable">${REF.personnes.filter(p => p.actif !== false).map(p => `<option ${p.nom === ME.nom ? "selected" : ""}>${esc(p.nom)}</option>`).join("")}</select><input class="a-e" type="date" value="${isoPlus(7)}" aria-label="Échéance"></div>`;
+  return `<div class="act-row"><select class="a-h" aria-label="Horizon">${opt([["CT", "CT"], ["MT", "MT"], ["LT", "LT"]], h)}</select><input class="a-t" placeholder="Action" aria-label="Action" maxlength="160"><select class="a-r" aria-label="Responsable">${persActives().map(p => `<option ${p.nom === ME.nom ? "selected" : ""}>${esc(p.nom)}</option>`).join("")}</select><input class="a-e" type="date" value="${isoPlus(7)}" aria-label="Échéance"></div>`;
 }
 function suiteHtml(t, defaut, nouveau, e) {
   const up = t && t.parent ? eq(t.parent) : null;
-  const sout = !!t && deptSoutien(t.dept);
-  const choix = [[nouveau ? "caucus" : "enregistrer", nouveau ? (sout ? "Laisser ouvert : le responsable du département le traitera" : "Présenter au prochain kick-off de l'équipe") : `Enregistrer seulement (reste ouvert au T${t.strate})`], ["regler", `Régler maintenant au T${t ? t.strate : 1}`]];
+  const sout = !!t && (deptSoutien(t.dept) || t.code === "EBI");
+  const choix = [[nouveau ? "caucus" : "enregistrer", nouveau ? (sout ? "Laisser ouvert : le responsable le fera avancer" : "Présenter au prochain kick-off de l'équipe") : `Enregistrer seulement (reste ouvert au T${t.strate})`], ["regler", `Régler maintenant au T${t ? t.strate : 1}`]];
   if (up) choix.push(["escalader", `Escalader au T${up.strate} : ${up.nom}`]);
   const pairs = t ? REF.equipes.filter(x => x.strate === t.strate && x.code !== t.code && x.actif !== false && x.code !== "AC") : [];
   const dejaTransfere = !!(e && e.nbTransferts > 0);
-  if (pairs.length && !dejaTransfere) choix.push(["transferer", sout ? "Transférer à un autre département (ex. Achats, Magasin)" : "Transférer à une autre équipe du même niveau (ex. Conception et dessin)"]);
+  if (pairs.length && !dejaTransfere) choix.push(["transferer", "Transférer à une autre équipe du même niveau (ex. Conception et dessin)"]);
   const versDef = t && t.dept && t.dept !== "DES" ? (pairs.find(x => x.dept === "DES") || pairs[0]) : pairs[0];
+  const aviser = (up && !(e && e.visibleEquipe)) || Api.envoyerAC ? `<div class="full section-t">Aviser aussi <span class="muted small">(facultatif · l'écart reste où il est)</span></div>
+  <div class="full grid" style="gap:6px">${up && !(e && e.visibleEquipe) ? `<label class="check" for="av-vis" id="av-vis-l"><input type="checkbox" id="av-vis">Rendre visible au T${up.strate} (${esc(up.nom)}) : il le verra dans sa rencontre et cliquera « Lu »</label>` : ""}
+   ${Api.envoyerAC ? `<label class="check" for="av-ac"><input type="checkbox" id="av-ac">Envoyer au groupe d'amélioration continue</label><label for="av-acm" id="av-acm-l" hidden>Pourquoi cet écart mérite un projet<input id="av-acm" maxlength="300" placeholder="ex. 3e fois ce trimestre · coûte 2 000 $ chaque fois"></label>` : ""}</div>` : "";
   return `<div class="full section-t">Suite</div>
   <div class="full grid" style="gap:6px">${choix.map(([v, l]) => `<label class="check" for="s-${v}"><input type="radio" name="suite" id="s-${v}" value="${v}" ${v === defaut ? "checked" : ""}>${esc(l)}</label>`).join("")}</div>
   <div class="full" id="z-regler" hidden><div class="form"><label class="full" for="d-sol">Solution retenue<input id="d-sol" maxlength="200"></label>
-   <div class="full notice info">${t && t.strate > 1 ? "La solution redescendra au T1 où l'écart est survenu, qui confirmera l'avoir lue à l'équipe." : "Réglé au T1 : l'écart sera fermé."}</div></div></div>
+   <div class="full notice info">${t && (t.strate > 1) ? "La solution redescendra au T1 où l'écart est survenu, qui confirmera l'avoir lue à l'équipe." : "Réglé au T1 : l'écart sera fermé."}</div></div></div>
   <div class="full" id="z-escalader" hidden><div class="form"><label for="d-raison">Pourquoi on escalade<select id="d-raison">${opt(REF.raisons.map(r => [r, r]), "")}</select></label><label for="d-texte">Ce que le niveau suivant doit décider<input id="d-texte" maxlength="200"></label></div></div>
   ${pairs.length ? `<div class="full" id="z-transferer" hidden><div class="form"><label for="d-vers">Équipe qui doit régler l'écart<select id="d-vers">${optEquipes(pairs, versDef ? versDef.code : "")}</select></label><label for="d-ttexte">Ce que l'autre équipe doit faire<input id="d-ttexte" maxlength="200" placeholder="Ex. corriger la cote de la vue 3 et réémettre le dessin"></label>
-    <div class="full notice info">La solution reviendra à l'équipe où l'écart est survenu, qui confirmera l'avoir lue à l'équipe.</div></div></div>` : ""}`;
+    <div class="full notice info">La solution reviendra à l'équipe où l'écart est survenu, qui confirmera l'avoir lue à l'équipe.</div></div></div>` : ""}
+  ${aviser}`;
 }
 function suiteActive() { const r = document.querySelector('input[name="suite"]:checked'); return r ? r.value : "caucus"; }
 function majSuite(btn, nouveau) {
   const s = suiteActive(); $("#z-regler").hidden = s !== "regler"; $("#z-escalader").hidden = s !== "escalader"; if ($("#z-transferer")) $("#z-transferer").hidden = s !== "transferer";
+  if ($("#av-vis-l")) $("#av-vis-l").hidden = s === "escalader" || s === "regler";
+  if ($("#av-acm-l")) $("#av-acm-l").hidden = !($("#av-ac") && $("#av-ac").checked);
   btn.textContent = s === "regler" ? (nouveau ? "Enregistrer et régler" : "Régler") : s === "escalader" ? (nouveau ? "Enregistrer et escalader" : "Escalader") : s === "transferer" ? (nouveau ? "Enregistrer et transférer" : "Transférer") : "Enregistrer";
 }
+document.addEventListener("change", ev => { if (ev.target.id === "av-ac" && $("#av-acm-l")) { $("#av-acm-l").hidden = !ev.target.checked; if (ev.target.checked) $("#av-acm").focus(); } });
 function lireDetails() {
+  const vis = $("#av-vis"), ac = $("#av-ac");
   return { cause: $("#d-cause").value, causeDetail: $("#d-cd").value.trim(), procedureModifiee: $("#d-proc").checked, procedureNom: $("#d-pn").value.trim(),
     collaborateurs: [...document.querySelectorAll(".d-col:checked:not(:disabled)")].map(x => x.value),
     actions: [...document.querySelectorAll("#d-acts .act-row")].map(r => ({ horizon: r.querySelector(".a-h").value, texte: r.querySelector(".a-t").value.trim(), responsable: r.querySelector(".a-r").value, echeance: r.querySelector(".a-e").value || isoPlus(7) })).filter(a => a.texte),
-    suite: suiteActive(), solution: ($("#d-sol") || {}).value || "", raison: ($("#d-raison") || {}).value || "", texte: ($("#d-texte") || {}).value || "", vers: ($("#d-vers") || {}).value || "", texteTransfert: ($("#d-ttexte") || {}).value || "" };
+    suite: suiteActive(), solution: ($("#d-sol") || {}).value || "", raison: ($("#d-raison") || {}).value || "", texte: ($("#d-texte") || {}).value || "", vers: ($("#d-vers") || {}).value || "", texteTransfert: ($("#d-ttexte") || {}).value || "",
+    aviserVisible: !!(vis && vis.checked && !$("#av-vis-l").hidden), aviserAC: !!(ac && ac.checked), motifAC: ($("#av-acm") || {}).value || "" };
 }
-/* Brouillon de l'écart : gardé dans ce navigateur pendant la saisie, repris à la prochaine ouverture, effacé à l'enregistrement */
+/* Après l'enregistrement : rendre visible au niveau supérieur, envoyer au groupe AC */
+async function aviserApres(id, d) {
+  const errs = [];
+  if (d.aviserVisible) { try { await Api.rendreVisible(id, true); } catch (err) { errs.push("Visible au niveau supérieur : " + err.message); } }
+  if (d.aviserAC) { try { await Api.envoyerAC(id, d.motifAC); } catch (err) { errs.push("Groupe AC : " + err.message); } }
+  return errs;
+}
 const brouillonEcart = {
   cle: () => "dms_brouillon_ecart_" + ((typeof ME === "object" && ME && (ME.id || ME.email)) || "x"),
   lire() { try { const b = JSON.parse(localStorage.getItem(this.cle()) || "null"); return b && Date.now() - b.t < 14 * 864e5 ? b : null; } catch (e) { return null; } },
@@ -3816,7 +3956,7 @@ const brouillonEcart = {
     f.querySelectorAll("input[id],select[id],textarea[id]").forEach(x => { ch[x.id] = x.type === "checkbox" ? x.checked : x.value; });
     f.querySelectorAll("input[type=radio]:checked").forEach(x => { ra[x.name] = x.value; });
     const acts = [...f.querySelectorAll("#d-acts .act-row")].map(r => [r.querySelector(".a-h").value, r.querySelector(".a-t").value, r.querySelector(".a-r").value, r.querySelector(".a-e").value]);
-    const plein = ["n-poste", "n-fab", "n-desc", "d-cd", "d-pn", "d-sol", "d-texte", "d-ttexte"].some(k => String(ch[k] || "").trim()) || Number(ch["n-min"]) > 0 || Number(ch["n-cout"]) > 0 || acts.some(a => a[1].trim());
+    const plein = ["n-poste", "n-fab", "n-projet", "n-desc", "d-cd", "d-pn", "d-sol", "d-texte", "d-ttexte"].some(k => String(ch[k] || "").trim()) || Number(ch["n-min"]) > 0 || Number(ch["n-cout"]) > 0 || acts.some(a => a[1].trim());
     return plein ? { t: Date.now(), ch, ra, acts } : null; },
   garder() { const b = this.prendre(); try { if (b) localStorage.setItem(this.cle(), JSON.stringify(b)); } catch (e) {} },
   remettre(b) { const f = $("#f-new"); if (!f || !b) return; const ch = b.ch || {};
@@ -3829,41 +3969,62 @@ const brouillonEcart = {
     MODAL_SALE = true; }
 };
 function openNew(team, cat, pre) {
-  const t1 = REF.equipes.filter(t => t.strate === 1 && t.actif !== false); const def = team || (myTeams().find(c => eq(c) && eq(c).strate === 1)) || "";
+  const contrib = ME.profil === "ecarts";
+  const t1 = REF.equipes.filter(t => t.strate === 1 && t.actif !== false && t.code !== "EBI");
+  const def = contrib ? "" : (team || (myTeams().find(c => eq(c) && eq(c).strate === 1 && eq(c).actif !== false)) || "");
+  const hors = REF.departements.filter(d => !d.dms);
   modal(`<h2>Documenter un écart</h2><form id="f-new" class="form">
-  <label for="n-team">Équipe où l'écart est survenu<select id="n-team">${optEquipes(t1, def, def ? "" : "Choisir où c'est arrivé…")}</select></label>
-  <div class="full notice info" id="n-rh" ${eq(def) && eq(def).dept === "RH" ? "" : "hidden"}>Ressources humaines : documentez un problème de processus seulement. Jamais de cas personnel, de santé ou de situation d'un employé (Loi 25).</div>
+  ${contrib ? `<label for="n-dept">Département où l'écart est survenu<select id="n-dept">${opt([["", "Choisir…"], ...REF.departements.map(d => [d.code, d.nom])], "")}</select></label>`
+    : `<label for="n-team">Équipe où l'écart est survenu<select id="n-team">${optEquipes(t1, def, def ? "" : "Choisir où c'est arrivé…")}<option value="EBI" ${def === "EBI" ? "selected" : ""}>Autre département (hors DMS)…</option></select></label>
+  <label for="n-dept" id="n-dept-l" hidden>Département hors DMS<select id="n-dept">${opt([["", "Choisir…"], ...hors.map(d => [d.code, d.nom])], "")}</select></label>`}
+  <div class="full notice info" id="n-rh" hidden>Ressources humaines : documentez un problème de processus seulement. Jamais de cas personnel, de santé ou de situation d'un employé (Loi 25).</div>
   <label for="n-date">Date<input id="n-date" type="date" value="${isoToday()}" max="${isoToday()}"></label>
   <label for="n-cat">Catégorie SQCDP<select id="n-cat">${opt(REF.categories.map(c => [c.code, c.code + " · " + c.nom]), cat || "Q")}</select></label>
   <label for="n-type">Type d'écart (liste fermée)<select id="n-type"></select></label>
-  <label for="n-poste">Poste, projet ou équipement<input id="n-poste" maxlength="60" placeholder="Ex. Projet 26-130, section 2" required></label>
-  <label for="n-fab">No de FAB ou de projet (facultatif)<input id="n-fab" maxlength="20" placeholder="Ex. 14722 ou le numéro du projet"></label>
+  <label for="n-resp">Responsable de l'écart<select id="n-resp">${opt([["", "Choisir qui le fera avancer…"], ...persActives().map(p => [String(p.id), p.nom + (p.role ? " · " + p.role : "")])], "")}</select></label>
+  <label for="n-poste">Poste ou équipement<input id="n-poste" maxlength="60" placeholder="Ex. Poste de filage 3, plieuse"></label>
+  <label for="n-fab"><span id="n-fab-l">No de FAB</span><input id="n-fab" maxlength="20" inputmode="numeric" placeholder="Ex. 15555"></label>
+  <label for="n-projet"><span id="n-projet-l">No de projet</span><input id="n-projet" maxlength="30" placeholder="Ex. 26-130"></label>
   <label for="n-min"><span id="n-min-l">Minutes perdues</span><input id="n-min" type="number" min="0" step="1" value="0"></label>
   <label for="n-cout">Coût direct ($)<input id="n-cout" type="number" min="0" value="0"></label>
   <label class="full" for="n-desc">Ce qui s'est passé (140 caractères max.)<input id="n-desc" maxlength="140" placeholder="Un fait observable, pas une opinion" required></label>
   <div class="full"><div class="small muted" style="margin-bottom:3px">Titre généré</div><div class="preview-title" id="n-prev">–</div></div>
   <div class="full" id="n-bareme"></div>
-  ${detailsHtml(null)}
+  ${contrib ? "" : detailsHtml(null)}
   ${typeof champsCreation === "function" ? champsCreation() : ""}
-  <div class="full" id="n-suite"></div>
+  ${contrib ? `<div class="full small muted">Le responsable reçoit un avis. Vous suivez l'écart dans « Mes écarts » et dans « Actions ».</div>` : `<div class="full" id="n-suite"></div>`}
   <div class="full" id="n-msg"></div>
   ${ME.admin ? `<label class="check full" for="n-essai"><input type="checkbox" id="n-essai">Écart d'essai (formation) : il s'efface en un clic dans Administration</label>` : ""}
   <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Abandonner l'écart</button><button class="btn primary" type="submit" id="n-save">Enregistrer</button></div></form>`);
-  const suite = () => { const cur = suiteActive(); $("#n-suite").innerHTML = `<div class="form">${suiteHtml(eq($("#n-team").value), document.querySelector('input[name="suite"]') ? cur : "caucus", true)}</div>`; majSuite($("#n-save"), true); };
-  const jF = () => { const t = eq($("#n-team").value); return !!t && deptJours(t.dept); };
-  const uniteF = () => { const j = jF(), m = $("#n-min"); if (m.dataset.u !== (j ? "j" : "m")) { m.dataset.u = j ? "j" : "m"; m.value = 0; }
-    $("#n-min-l").textContent = j ? "Jours perdus (retard sur l'échéancier)" : "Minutes perdues"; m.step = j ? "0.5" : "1"; };
+  const teamV = () => contrib ? "" : $("#n-team").value;
+  const deptF = () => contrib || teamV() === "EBI" ? $("#n-dept").value : ((eq(teamV()) || {}).dept || "");
+  const uF = () => deptF() ? uniteDe(deptF()) : "min";
+  const suite = () => { if (contrib) return; const cur = suiteActive(); $("#n-suite").innerHTML = `<div class="form">${suiteHtml(eq(teamV()), document.querySelector('input[name="suite"]') ? cur : "caucus", true)}</div>`; majSuite($("#n-save"), true); };
+  const uniteF = () => { const u = uF(), m = $("#n-min"), d = deptInfo(deptF()); if (m.dataset.u !== u) { m.dataset.u = u; m.value = 0; }
+    $("#n-min-l").textContent = UNITES[u][2]; m.step = u === "jour" ? "0.5" : u === "heure" ? "0.25" : "1";
+    $("#n-fab-l").textContent = "No de FAB" + (d.exigeFab && !contrib ? " (obligatoire)" : " (facultatif)");
+    $("#n-projet-l").textContent = "No de projet" + (d.exigeProjet && !contrib ? " (obligatoire)" : " (facultatif)");
+    if (!contrib) $("#n-dept-l").hidden = teamV() !== "EBI";
+    $("#n-rh").hidden = deptF() !== "RH"; };
+  const auBareme = () => { if (!deptF()) return null; const d = deptInfo(deptF()), b = REF.bareme || {}, cat = $("#n-cat").value, v = Number($("#n-min").value) || 0, c = Number($("#n-cout").value) || 0;
+    const st = d.seuilTemps == null ? (uF() === "jour" ? 0.5 : b.minutesMin) : Number(d.seuilTemps), sc = d.seuilCout == null ? b.coutMin : Number(d.seuilCout), secu = d.securiteToujours == null ? b.securiteToujours : d.securiteToujours;
+    return (cat === "S" && secu) || v >= st || c >= sc; };
+  const refTxt = () => $("#n-poste").value.trim() || ($("#n-fab").value.trim() ? "FAB " + $("#n-fab").value.trim() : "") || ($("#n-projet").value.trim() ? "Projet " + $("#n-projet").value.trim() : "") || "…";
   const upd = () => { const cat = $("#n-cat").value, sel = $("#n-type"), cur = sel.value;
     sel.innerHTML = REF.types.filter(t => t.cat === cat && t.actif).map(t => `<option value="${t.id}" ${String(t.id) === cur ? "selected" : ""}>${esc(t.nom)}</option>`).join("");
-    const tn = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : ""; $("#n-prev").textContent = tn + " · " + ($("#n-poste").value.trim() || "…");
-    const b = REF.bareme, ok = (cat === "S" && b.securiteToujours) || (jF() ? Number($("#n-min").value) >= 0.5 : Number($("#n-min").value) >= b.minutesMin) || Number($("#n-cout").value) >= b.coutMin;
-    $("#n-bareme").innerHTML = ok ? `<div class="notice ok">Au barème : l'écart se documente.</div>` : `<div class="notice warn">Sous le barème (${jF() ? "0,5 jour" : b.minutesMin + " min"} ou ${b.coutMin} $) : réglez-le sur place, sans fiche.</div>`;
-    $("#n-save").disabled = !ok; };
-  ["n-cat", "n-type", "n-poste", "n-min", "n-cout"].forEach(id => document.getElementById(id).addEventListener("input", upd));
-  $("#n-team").addEventListener("change", suite); $("#n-team").addEventListener("change", () => { uniteF(); upd(); }); $("#n-team").addEventListener("change", () => { const t = eq($("#n-team").value); $("#n-rh").hidden = !(t && t.dept === "RH"); }); $("#n-suite").addEventListener("change", () => majSuite($("#n-save"), true));
+    const tn = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : ""; $("#n-prev").textContent = tn + " · " + refTxt();
+    const ok = auBareme();
+    $("#n-bareme").innerHTML = ok == null ? `<div class="notice info">Choisissez ${contrib ? "le département" : "l'équipe"} : le barème dépend du département.</div>` : ok ? `<div class="notice ok">Au barème : l'écart se documente.</div>` : `<div class="notice warn">Sous le barème (${esc(seuilTxt(deptF()))}) : réglez-le sur place, sans fiche.</div>`;
+    $("#n-save").disabled = ok === false; };
+  ["n-cat", "n-type", "n-poste", "n-fab", "n-projet", "n-min", "n-cout"].forEach(id => document.getElementById(id).addEventListener("input", upd));
+  if (!contrib) { $("#n-team").addEventListener("change", suite); $("#n-team").addEventListener("change", () => { uniteF(); upd(); }); $("#n-suite").addEventListener("change", () => majSuite($("#n-save"), true)); }
+  $("#n-dept").addEventListener("change", () => { uniteF(); upd(); });
+  $("#n-fab").addEventListener("change", async () => { const f = $("#n-fab").value.trim(), p = $("#n-projet"); if (!f || p.value.trim()) return;
+    try { const pr = await Api.projetPourFab(f); if (pr && !p.value.trim()) { p.value = pr; upd(); $("#n-projet-l").textContent = "No de projet (trouvé avec la FAB)"; } } catch (e) {} });
   uniteF(); upd(); suite();
   if (pre && pre.desc) $("#n-desc").value = pre.desc;
-  if (typeof acNouvelEcart === "function") acNouvelEcart();
+  if (!contrib && typeof acNouvelEcart === "function") acNouvelEcart();
+  if (!contrib) procsRemplir();
   { const b = !pre && brouillonEcart.lire();
     if (b) { const d = new Date(b.t), quand = d.toLocaleDateString("fr-CA", { day: "numeric", month: "short" }) + " à " + d.toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" });
       $("#f-new").insertAdjacentHTML("afterbegin", `<div class="full notice warn" id="n-brouillon" data-nodirty><span>Un écart commencé le ${esc(quand)} n'a pas été enregistré${b.ch && b.ch["n-poste"] ? ` (« ${esc(b.ch["n-poste"])} »)` : ""}.</span><span class="row" style="gap:6px"><button class="btn small primary" type="button" id="n-br-ok">Reprendre ce brouillon</button><button class="btn small" type="button" id="n-br-non">Recommencer à neuf</button></span></div>`);
@@ -3872,37 +4033,61 @@ function openNew(team, cat, pre) {
   let brT = null; const brSave = () => { clearTimeout(brT); brT = setTimeout(() => brouillonEcart.garder(), 300); };
   $("#f-new").addEventListener("input", brSave); $("#f-new").addEventListener("change", brSave);
   $("#f-new").addEventListener("submit", async ev => { ev.preventDefault();
-    try { const det = lireDetails(), tr = det.suite === "transferer"; if (tr) { if (!det.texteTransfert.trim()) throw new Error("Indiquez ce que l'autre équipe doit faire."); det.suite = "caucus"; }
-      if (!$("#n-team").value) throw new Error("Choisissez l'équipe où l'écart est survenu.");
-      $("#n-save").disabled = true; const r = await Api.creerEcartComplet(Object.assign({ equipeOrigine: $("#n-team").value, dateEcart: $("#n-date").value, typeId: Number($("#n-type").value), poste: $("#n-poste").value, noFab: $("#n-fab").value.trim() || null, minutes: jF() ? 0 : Number($("#n-min").value) || 0, jours: jF() ? Number($("#n-min").value) || 0 : null, cout: Number($("#n-cout").value) || 0, description: $("#n-desc").value, essai: !!($("#n-essai") && $("#n-essai").checked) }, det));
-      const nid = r && typeof r === "object" ? r.id : r; if (nid && tr) await Api.transfererEcart(nid, det.vers, det.texteTransfert); if (nid && pre && pre.onCree) await pre.onCree(nid); if (nid && typeof acApresEnregistrement === "function") await acApresEnregistrement(nid); const errs = nid && typeof apresCreation === "function" ? await apresCreation(nid, "n-msg") : [];
+    try { if (!contrib && !teamV()) throw new Error("Choisissez l'équipe où l'écart est survenu.");
+      if (!deptF()) throw new Error("Choisissez le département où l'écart est survenu.");
+      if (!$("#n-resp").value) throw new Error("Choisissez le responsable de l'écart : la personne qui le fera avancer.");
+      if (refTxt() === "…") throw new Error("Indiquez le poste ou l'équipement, la FAB ou le projet.");
+      const det = contrib ? { suite: "caucus" } : lireDetails(), tr = det.suite === "transferer";
+      if (tr) { if (!det.texteTransfert.trim()) throw new Error("Indiquez ce que l'autre équipe doit faire."); det.suite = "caucus"; }
+      if (det.aviserAC && !det.motifAC.trim()) throw new Error("Dites au groupe AC pourquoi cet écart mérite un projet.");
+      const u = uF(), v = Number($("#n-min").value) || 0;
+      $("#n-save").disabled = true; const r = await Api.creerEcartComplet(Object.assign({ equipeOrigine: contrib ? "" : teamV(), dept: deptF(), dateEcart: $("#n-date").value, typeId: Number($("#n-type").value), poste: $("#n-poste").value, noFab: $("#n-fab").value.trim() || null, noProjet: $("#n-projet").value.trim() || null, responsableId: Number($("#n-resp").value), minutes: u === "jour" ? 0 : u === "heure" ? Math.round(v * 60) : v, jours: u === "jour" ? v : null, cout: Number($("#n-cout").value) || 0, description: $("#n-desc").value, essai: !!($("#n-essai") && $("#n-essai").checked) }, det));
+      const nid = r && typeof r === "object" ? r.id : r; if (nid && tr) await Api.transfererEcart(nid, det.vers, det.texteTransfert); if (nid && pre && pre.onCree) await pre.onCree(nid); if (nid && !contrib && typeof acApresEnregistrement === "function") await acApresEnregistrement(nid);
+      const errs = nid && typeof apresCreation === "function" ? await apresCreation(nid, "n-msg") : []; if (nid) errs.push(...await aviserApres(nid, det));
       brouillonEcart.effacer(); closeModal(); render(); if (errs.length) alertBox("L'écart est enregistré, mais : " + errs.join(" · ")); } catch (err) { $("#n-save").disabled = false; formErr("n-msg", err.message); } });
 }
 async function openTraiter(id, suite) {
   const e = await Api.ecart(id); const t = eq(e.equipeCourante);
   modal(`<h2>Traiter au T${t.strate} : ${esc(e.titre)}</h2><p class="small muted" style="margin-top:0">${e.no} · ${fmtD(e.dateEcart)} · ${perteTxt(e)}${e.cout ? " · " + e.cout.toLocaleString("fr-CA") + " $" : ""} · ${esc(e.description)}</p>
-  <form id="f-tr" class="form">${detailsHtml(e)}${suiteHtml(t, suite || "regler", false, e)}${e.nbTransferts > 0 && e.statut === "Ouvert" ? `<div class="full small muted">Cet écart a déjà été transféré une fois : pour éviter le ping-pong, il se règle ici ou monte au niveau supérieur, qui tranchera.</div>` : ""}<div class="full" id="t-msg"></div>
+  <form id="f-tr" class="form">${ME.profil === "ecarts" ? detailsHtml(e).replace(/<div class="full"><label for="d-col-q">[\s\S]*?<\/datalist><\/div><\/div>/, "") : detailsHtml(e)}${suiteHtml(t, suite || "regler", false, e)}${e.nbTransferts > 0 && e.statut === "Ouvert" ? `<div class="full small muted">Cet écart a déjà été transféré une fois : pour éviter le ping-pong, il se règle ici ou monte au niveau supérieur, qui tranchera.</div>` : ""}<div class="full" id="t-msg"></div>
   <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="submit" id="t-save">Enregistrer</button></div></form>`);
+  procsRemplir();
   $("#f-tr").addEventListener("change", ev => { if (ev.target.name === "suite") majSuite($("#t-save"), false); }); majSuite($("#t-save"), false);
   $("#f-tr").addEventListener("submit", async ev => { ev.preventDefault();
     try { const d = lireDetails(), tr = d.suite === "transferer"; if (tr) { if (!d.texteTransfert.trim()) throw new Error("Indiquez ce que l'autre équipe doit faire."); d.suite = "enregistrer"; }
-      await Api.traiterEcart(id, d); if (tr) await Api.transfererEcart(id, d.vers, d.texteTransfert); if (typeof acApresEnregistrement === "function") await acApresEnregistrement(id); if (ui.run && d.suite !== "enregistrer") ui.run.traites++; closeModal(); render(); } catch (err) { formErr("t-msg", err.message); } });
+      if (d.aviserAC && !d.motifAC.trim()) throw new Error("Dites au groupe AC pourquoi cet écart mérite un projet.");
+      await Api.traiterEcart(id, d); if (tr) await Api.transfererEcart(id, d.vers, d.texteTransfert); if (typeof acApresEnregistrement === "function" && ME.profil !== "ecarts") await acApresEnregistrement(id);
+      const errs = await aviserApres(id, d); if (ui.run && d.suite !== "enregistrer") ui.run.traites++; closeModal(); render(); if (errs.length) alertBox("C'est enregistré, mais : " + errs.join(" · ")); } catch (err) { formErr("t-msg", err.message); } });
 }
+/* Fiche d'un écart, pensée pour l'animation : responsable, pertes, puis É · C · A (écart, cause, actions) */
 async function openDetail(id, focusAction) {
-  const e = await Api.ecart(id); const t = eq(e.equipeCourante);
+  const e = await Api.ecart(id); const t = eq(e.equipeCourante) || { strate: 1 }; const contrib = ME.profil === "ecarts";
+  const ouv = e.actions.filter(a => a.statut !== "Fait");
+  const cause = e.cause ? `<div><strong>${esc(e.cause)}</strong>${e.causeDetail ? " · " + esc(e.causeDetail) : ""}</div>${e.causeType ? `<div class="small muted">Cause précise : ${esc(e.causeType)}</div>` : ""}` : `<div class="muted">À trouver</div>`;
+  const acts = e.actions.length ? `<ul class="eca-l">${e.actions.map(a => `<li class="${a.statut === "Fait" ? "fait" : ""}"><span class="pill neutral">${a.horizon}</span> ${esc(a.texte)} <span class="small muted">· ${esc(a.responsable || "")} · ${fmtD(a.echeance)}${a.statut === "Fait" ? " · faite" : a.enRetard ? " · en retard" : ""}</span></li>`).join("")}</ul>` : `<div class="muted">Aucune action pour l'instant.</div>`;
+  const peutLu = !contrib && e.visibleALire && myTeams().includes(e.visibleEquipe);
+  const fabH = e.noFab ? `<span>FAB ${esc(e.noFab)}${contrib ? "" : ` · <button class="lien-act" type="button" data-act="fab-open" data-fab="${esc(e.noFab)}">fiche</button> · <button class="lien-act" type="button" data-act="fab-new" data-fab="${esc(e.noFab)}" data-ecart="${e.id}" data-dept="${esc(e.dept)}">+ avis</button>`}</span>` : "";
+  const projH = e.noProjet ? `<span>Projet ${esc(e.noProjet)}${contrib ? "" : ` · <button class="lien-act" type="button" data-act="fab-open" data-fab="${esc(e.noProjet)}">fiche</button>`}</span>` : "";
   modal(`<div class="row between"><h2>${esc(e.titre)}</h2><span>${e.archive ? `<span class="pill neutral">Archivé</span> ` : ""}${statutPill(e)}</span></div>
-  <div class="meta" style="margin-bottom:10px"><span>${e.no}</span><span><span class="sq">${e.cat}</span> ${esc((REF.categories.find(c => c.code === e.cat) || {}).nom)}</span><span>${esc(deptNom(e.dept))}</span><span>Vu par ${esc(eq(e.equipeOrigine).nom)}</span><span>Maintenant au T${t.strate}</span><span class="num">${perteTxt(e)}</span>${e.cout ? `<span class="num">${e.cout.toLocaleString("fr-CA")} $</span>` : ""}${e.noFab ? `<span>FAB ${esc(e.noFab)} · <button class="lien-act" type="button" data-act="fab-open" data-fab="${esc(e.noFab)}">fiche</button> · <button class="lien-act" type="button" data-act="fab-new" data-fab="${esc(e.noFab)}" data-ecart="${e.id}" data-dept="${esc(e.dept)}">+ avis</button></span>` : ""}</div>
-  <p style="margin:0 0 10px">${esc(e.description)}</p>
-  ${!e.solution && e.cause ? `<div class="small" style="margin:-4px 0 10px"><strong>Cause (6M) :</strong> ${esc(e.cause)}${e.causeDetail ? " · " + esc(e.causeDetail) : ""}</div>` : ""}
-  ${typeof acCauseRecidive === "function" ? await acCauseRecidive(e) : ""}
+  <div class="eca-tete"><div><span class="small muted">Responsable</span><strong>${esc(e.responsable || "À nommer")}</strong></div><div><span class="small muted">Pertes</span><strong class="num">${perteTxt(e)}</strong></div>${e.cout ? `<div><span class="small muted">Coût direct</span><strong class="num">${e.cout.toLocaleString("fr-CA")} $</strong></div>` : ""}<div><span class="small muted">Niveau</span><strong>${e.horsDms ? "Hors DMS" : "T" + t.strate}</strong></div></div>
+  <div class="meta" style="margin:8px 0 10px"><span>${e.no}</span><span>${fmtD(e.dateEcart)}</span><span><span class="sq">${e.cat}</span> ${esc((REF.categories.find(c => c.code === e.cat) || {}).nom)}</span><span>${esc(deptNom(e.dept))}</span>${e.horsDms ? "" : `<span>Vu par ${esc((eq(e.equipeOrigine) || {}).nom || "")}</span>`}${e.poste ? `<span>${esc(e.poste)}</span>` : ""}${fabH}${projH}${e.saisiPar ? `<span>Documenté par ${esc(e.saisiPar)}</span>` : ""}${alertesEcart(e)}</div>
+  ${peutLu ? `<div class="notice warn row between" style="gap:8px;margin-bottom:10px"><span>Écart visible à votre niveau : lisez-le, ajoutez une action au besoin, puis confirmez.</span><button class="btn small primary" type="button" data-act="vis-lu" data-id="${e.id}">Lu</button></div>` : ""}
+  <div class="eca"><section><h4>É · Écart</h4><p>${esc(e.description)}</p></section><section><h4>C · Cause</h4>${cause}</section><section><h4>A · Actions <span class="muted small">(${ouv.length} ouverte${ouv.length > 1 ? "s" : ""})</span></h4>${acts}</section></div>
+  ${e.collaborateurs.length ? `<div class="small" style="margin:0 0 10px"><strong>Collaborateurs :</strong> ${e.collaborateurs.map(esc).join(", ")}</div>` : ""}
+  ${e.solution ? `<div class="card" style="margin-bottom:10px"><div class="small"><strong>Solution :</strong> ${esc(e.solution)}</div>${e.procedureModifiee ? `<div class="small"><strong>Procédure modifiée :</strong> ${esc(e.procedureNom)}</div>` : ""}</div>` : ""}
   ${typeof panneauActions === "function" ? panneauActions(e, focusAction || null) : ""}
-  ${e.solution ? `<div class="card" style="margin-bottom:10px"><div class="small"><strong>Cause :</strong> ${esc(e.cause)}${e.causeType ? " · " + esc(e.causeType) : ""} · ${esc(e.causeDetail)}</div><div class="small"><strong>Solution :</strong> ${esc(e.solution)}</div>${e.procedureModifiee ? `<div class="small"><strong>Procédure modifiée :</strong> ${esc(e.procedureNom)}</div>` : ""}${e.collaborateurs.length ? `<div class="small"><strong>Collaborateurs :</strong> ${e.collaborateurs.map(esc).join(", ")}</div>` : ""}</div>` : ""}
-  ${e.actions.length ? `<h3>Actions</h3>${actionsTable(e.actions)}` : ""}
+  <details class="eca-plus"><summary>Changer le responsable, la FAB, le projet ou le poste</summary><form id="f-ent" class="form" data-id="${e.id}">
+   <label for="en-r">Responsable<select id="en-r">${opt(persActives().map(p => [String(p.id), p.nom]), String(e.responsableId || ""))}</select></label>
+   <label for="en-p">Poste ou équipement<input id="en-p" maxlength="60" value="${esc(e.poste || "")}"></label>
+   <label for="en-f">No de FAB<input id="en-f" maxlength="20" value="${esc(e.noFab || "")}"></label><label for="en-j">No de projet<input id="en-j" maxlength="30" value="${esc(e.noProjet || "")}"></label>
+   <div id="en-msg" class="full"></div><div class="full row" style="justify-content:flex-end"><button class="btn small primary" type="submit">Enregistrer</button></div></form></details>
+  ${!contrib && typeof acCauseRecidive === "function" ? `<details class="eca-plus"><summary>Cause précise, récidive et groupe AC</summary>${await acCauseRecidive(e)}</details>` : ""}
+  ${e.actions.length ? `<h3>Actions en détail</h3>${actionsTable(e.actions)}` : ""}
   ${typeof sectionsEcart === "function" ? await sectionsEcart(e) : ""}
   ${typeof filHtml === "function" && Api.commentaires ? await filHtml(e) : `<h3 style="margin-top:10px">Historique</h3><div class="timeline">${e.mouvements.map(m => `<div><span class="muted num">${fmtD(m.date)}</span> · ${esc(m.texte)} <span class="muted small">(${esc(m.par)})</span></div>`).join("")}</div>`}
-  ${Api.journal ? await (async () => { const [a, b] = await Promise.all([Api.journal({ table: "ecart", lignes: [e.id], limite: 200 }), e.actions.length ? Api.journal({ table: "action", lignes: e.actions.map(x => x.id), limite: 200 }) : []]);
+  ${Api.journal && !contrib ? await (async () => { const [a, b] = await Promise.all([Api.journal({ table: "ecart", lignes: [e.id], limite: 200 }), e.actions.length ? Api.journal({ table: "action", lignes: e.actions.map(x => x.id), limite: 200 }) : []]);
     const l = [...a, ...b].sort((x, y) => (y.le || "").localeCompare(x.le || "")); return `<details class="journal-det"><summary>Détail des modifications (${l.length}) : qui, quand, avant et après</summary>${journalTable(l)}</details>`; })() : ""}
-  <div class="row" style="justify-content:flex-end;margin-top:14px">${e.statut === "Ouvert" ? `${t.parent ? `<button class="btn" data-act="escalader" data-id="${e.id}" type="button">Escalader</button>` : ""}<button class="btn primary" data-act="regler" data-id="${e.id}" type="button">Régler</button>` : ""}${Api.envoyerAC ? `<button class="btn" data-act="ac-envoyer" data-id="${e.id}" type="button" title="Le groupe d'amélioration continue décidera s'il en fait un projet">Envoyer au groupe AC</button>` : ""}${Api.lecons && e.solution && ((e.actions || []).some(a => a.horizon === "MT" || a.horizon === "LT") || e.procedureModifiee) ? `<button class="btn" data-act="l-de-ecart" data-id="${e.id}" type="button" title="Pour une solution à moyen ou long terme">Tirer une leçon</button>` : ""}${Api.archiverEcart && (e.archive || ME.admin || ["Ferme", "RetourT1"].includes(e.statut)) ? `<button class="btn" data-act="archiver" data-id="${e.id}" data-oui="${e.archive ? 0 : 1}" type="button">${e.archive ? "Sortir des archives" : "Archiver"}</button>` : ""}<button class="btn" data-act="close" type="button">Fermer</button></div>`);
+  <div class="row" style="justify-content:flex-end;margin-top:14px;flex-wrap:wrap">${e.statut === "Ouvert" ? `${t.parent && !contrib ? `<button class="btn" data-act="escalader" data-id="${e.id}" type="button">Escalader</button>` : ""}${t.parent && !contrib && !e.visibleEquipe ? `<button class="btn" data-act="vis-rendre" data-id="${e.id}" type="button" title="L'écart reste à son équipe; le niveau supérieur le voit dans sa rencontre">Rendre visible au T${t.strate + 1}</button>` : ""}<button class="btn primary" data-act="regler" data-id="${e.id}" type="button">Régler</button>` : ""}${Api.envoyerAC && !contrib ? `<button class="btn" data-act="ac-envoyer" data-id="${e.id}" type="button" title="Le groupe d'amélioration continue décidera s'il en fait un projet">Envoyer au groupe AC</button>` : ""}${Api.lecons && !contrib && e.solution && ((e.actions || []).some(a => a.horizon === "MT" || a.horizon === "LT") || e.procedureModifiee) ? `<button class="btn" data-act="l-de-ecart" data-id="${e.id}" type="button" title="Pour une solution à moyen ou long terme">Tirer une leçon</button>` : ""}${Api.archiverEcart && !contrib && (e.archive || ME.admin || ["Ferme", "RetourT1"].includes(e.statut)) ? `<button class="btn" data-act="archiver" data-id="${e.id}" data-oui="${e.archive ? 0 : 1}" type="button">${e.archive ? "Sortir des archives" : "Archiver"}</button>` : ""}<button class="btn" data-act="close" type="button">Fermer</button></div>`);
 }
 async function openCsv() {
   const url = Api.exportCsvUrl(); if (url) { location.href = url; return; }
@@ -3952,7 +4137,10 @@ document.addEventListener("click", async ev => {
     else if (act === "kpi") await openKpi(a.dataset.code);
     else if (act === "kpi-effacer") { await Api.saisirKpi(a.dataset.code, { date: a.dataset.date, valeur: null }); await openKpi(a.dataset.code); render(); }
     else if (act === "add-act") $("#d-acts").insertAdjacentHTML("beforeend", actRowHtml("MT"));
+    else if (act === "col-x") { a.closest(".chip").remove(); MODAL_SALE = true; }
     else if (act === "retour-lu") { await Api.retourLu(a.dataset.id); render(); }
+    else if (act === "vis-lu") { await Api.visibleLu(a.dataset.id); if ($(".overlay")) await openDetail(a.dataset.id); render(); }
+    else if (act === "vis-rendre") { await Api.rendreVisible(a.dataset.id, a.dataset.oui !== "0"); await openDetail(a.dataset.id); render(); }
     else if (act === "csv") await openCsv();
     else if (act === "copy-csv") { const ta = $("#csv"), msg = $("#csv-msg"); try { await navigator.clipboard.writeText(ta.value); msg.textContent = "Copié."; } catch (e) { ta.select(); msg.textContent = "Sélectionné : faites Ctrl+C."; } }
     else if (act === "meet") { await bFlush(); if (ui.run && ui.run.code !== a.dataset.code) ui.run = null; ui.meeting = a.dataset.code; ui.suite = null; ui.tenue = null; render(); }
@@ -3969,6 +4157,7 @@ document.addEventListener("click", async ev => {
     else if (act === "logout") { await Api.deconnexion(); ui.run = null; showLogin(); }
     else if (act === "pers-mod") await persModal(Number(a.dataset.id));
     else if (act === "pers-ok") await persEnregistrer(Number(a.dataset.id));
+    else if (act === "bd-save") { try { await baremeEnregistrer(a.dataset.code); } catch (err) { $("#bd-msg").innerHTML = `<div class="notice bad">${esc(err.message)}</div>`; } }
     else if (act === "archiver") { const oui = a.dataset.oui === "1", id = a.dataset.id;
       if (oui) modal(`<h2>Envoyer aux archives?</h2><p>L'écart quitte le registre, les rencontres et l'accueil. Il reste consultable en entier dans Écarts > Archives, et vous pourrez l'en sortir en tout temps.</p><div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="button" data-act="archiver-ok" data-id="${id}">Archiver</button></div>`);
       else { await Api.archiverEcart(id, false); closeModal(); render(); } }
@@ -3985,7 +4174,6 @@ document.addEventListener("change", async ev => {
   const el = ev.target; const id = el.id;
   try {
     if (el.dataset.act === "act-statut") { await Api.majAction(el.dataset.id, { statut: el.value }); render(); return; }
-    if (el.dataset.act === "dept-unite") { await Api.majDepartementUnite(el.dataset.code, el.value); REF = await Api.referentiels(); render(); return; }
     if (el.dataset.act === "type-actif") { await Api.majType(el.dataset.id, { actif: el.checked }); REF = await Api.referentiels(); if (typeof acRefCauses === "function") await acRefCauses(); return; }
     if (el.dataset.act === "kpi-actif") { await Api.majKpiActif(el.dataset.code, el.checked); render(); return; }
     if (el.dataset.act === "cible") { await Api.majCible(el.dataset.code, { cible: Number(el.value) }); return; }
@@ -3999,8 +4187,9 @@ let qTimer = null;
 document.addEventListener("input", ev => { if (ev.target.id !== "fe-q") return; ui.fE.q = ev.target.value; clearTimeout(qTimer);
   qTimer = setTimeout(async () => { const pos = ev.target.selectionStart; await render(); const i = $("#fe-q"); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {} } }, 250); });
 document.addEventListener("submit", async ev => {
+  if (ev.target.id === "f-ent") { ev.preventDefault(); const id = Number(ev.target.dataset.id);
+    try { await Api.majEcartEntete(id, { responsableId: Number($("#en-r").value), poste: $("#en-p").value, noFab: $("#en-f").value, noProjet: $("#en-j").value }); await openDetail(id); render(); } catch (err) { formErr("en-msg", err.message); } return; }
   if (ev.target.id === "f-esca") { ev.preventDefault(); try { await Api.majEscalade({ minutes: $("#es-min").value, cout: $("#es-cout").value, jours: $("#es-jours").value, delai1: $("#es-d1").value, delai2: $("#es-d2").value, delai3: $("#es-d3").value }); formErr("es-msg", ""); $("#es-msg").innerHTML = `<div class="notice ok">Seuils enregistrés.</div>`; } catch (err) { formErr("es-msg", err.message); } return; }
-  if (ev.target.id === "f-bareme") { ev.preventDefault(); try { await Api.majBareme({ minutesMin: Number($("#b-min").value), coutMin: Number($("#b-cout").value), securiteToujours: $("#b-s").checked }); REF = await Api.referentiels(); render(); } catch (err) { alertBox(err.message); } }
   if (ev.target.id === "f-pers") { ev.preventDefault(); try { await Api.ajouterPersonne({ nom: $("#np-nom").value, prenom: $("#np-prenom").value, role: $("#np-role").value, email: $("#np-mail").value, admin: $("#np-admin").checked, profil: ($("#np-profil") || {}).value || "complet", equipes: [...document.querySelectorAll(".np-eq:checked")].map(x => x.value) }); REF = await Api.referentiels(); render(); } catch (err) { alertBox(err.message); } }
   if (ev.target.id === "f-type") { ev.preventDefault(); try { await Api.creerType({ cat: $("#nt-cat").value, nom: $("#nt-nom").value }); REF = await Api.referentiels(); render(); } catch (err) { alertBox(err.message); } }
 });
