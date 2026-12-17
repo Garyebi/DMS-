@@ -681,6 +681,7 @@ body.mode-tableau .run-bar{border-radius:0 0 12px 12px}
 .ac-quoi{margin:0 0 8px;padding:6px 10px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:4px}
 .bd-t input[type=number]{border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--surface);color:var(--ink)}
 .bd-t select{border:1px solid var(--line);border-radius:6px;padding:4px;background:var(--surface);color:var(--ink)}
+.ty-d{justify-self:start;margin:-2px 0 4px 24px;font-size:.72rem;padding:1px 8px;min-height:0}
 </style>
 </head>
 <body>
@@ -703,7 +704,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.27.0", dateVersion: "11 décembre 2026"
+  version: "0.28.0", dateVersion: "17 décembre 2026"
 };
 
 </script>
@@ -843,6 +844,7 @@ function supabaseApi(cfg) {
     majBareme: d => rpc("maj_bareme", { p_min: Number(d.minutesMin), p_cout: Number(d.coutMin), p_secu: !!d.securiteToujours }),
     creerType: d => rpc("creer_type", { p_cat: d.cat, p_nom: d.nom }),
     majType: (id, d) => rpc("maj_type", { p_id: Number(id), p_actif: !!d.actif }),
+    majTypeDepts: (id, l) => rpc("maj_type_depts", { p_id: Number(id), p_depts: l || [] }),
     ajouterPersonne: d => rpc("ajouter_personne", { p: d }),
     majPersonne: d => rpc("maj_personne", { p: d }),
     personneDetail: id => rpc("personne_detail", { p_id: Number(id) }),
@@ -879,7 +881,7 @@ function supabaseApi(cfg) {
     commenter: (id, d) => rpc("commenter_ecart", { p_ecart: Number(id), p: d }),
     causesTypes: () => rpc("causes_types"),
     classerCause: (id, ct) => rpc("classer_cause", { p_ecart: Number(id), p_ct: ct ? Number(ct) : null }),
-    creerCauseType: (typeId, nom) => rpc("creer_cause_type", { p_type: Number(typeId), p_nom: nom }),
+    creerCauseType: (typeId, nom, dept) => rpc("creer_cause_type", { p_type: Number(typeId), p_nom: nom, p_dept: dept || null }),
     majCauseType: (id, d) => rpc("maj_cause_type", { p_id: Number(id), p: d }),
     marquerRecidive: (id, de) => rpc("marquer_recidive", { p_ecart: Number(id), p_de: de ? Number(de) : null }),
     marquerProcedureDeployee: (id, fait) => rpc("marquer_procedure_deployee", { p_ecart: Number(id), p_fait: !!fait }),
@@ -1985,11 +1987,15 @@ document.addEventListener("submit", ev => {
 
 /* ---------- Causes précises (3e niveau, liste fermée par type d'écart) ---------- */
 async function acRefCauses() { if (Api.causesTypes) REF.causeTypes = await Api.causesTypes(); return REF.causeTypes || []; }
-function ctOptions(typeId, sel) {
-  const l = (REF.causeTypes || []).filter(c => c.typeId === Number(typeId) && (c.actif || c.id === sel));
+/* Causes précises : communes à tous (dept vide) ou propres au département de l'écart ; celles du département d'abord */
+const ctPour = (typeId, dept) => (REF.causeTypes || []).filter(c => c.typeId === Number(typeId) && (!c.dept || !dept || c.dept === dept));
+const ctDeptNom = c => c ? ((REF.departements || []).find(d => d.code === c) || {}).nom || c : "";
+const ctDeptForm = () => (eq(($("#n-team") || {}).value) || {}).dept || (($("#d-ct") || {}).dataset || {}).dept || null;
+function ctOptions(typeId, sel, dept) {
+  const l = ctPour(typeId, dept).filter(c => c.actif || c.id === sel).sort((a, b) => (!!b.dept - !!a.dept) || a.nom.localeCompare(b.nom, "fr"));
   return `<option value="">${l.length ? "Autre, à classer par le groupe AC" : "À classer par le groupe AC"}</option>` + l.map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.nom)}</option>`).join("");
 }
-function ctSync(typeId) { const s = $("#d-ct"); if (s) s.innerHTML = ctOptions(typeId, null); const l = $("#d-ct-l"); if (l) l.hidden = !(REF.causeTypes || []).some(c => c.typeId === Number(typeId) && c.actif); }
+function ctSync(typeId, dept) { dept = dept || ctDeptForm(); const s = $("#d-ct"); if (s) s.innerHTML = ctOptions(typeId, null, dept); const l = $("#d-ct-l"); if (l) l.hidden = !ctPour(typeId, dept).some(c => c.actif); }
 
 /* ---------- Récidives : écarts semblables des 90 derniers jours ---------- */
 const acNorm = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
@@ -2019,6 +2025,7 @@ async function acNouvelEcart() {
   const lecT = () => { const t = $("#n-type"); if (t && typeof lecPourType === "function") lecPourType(t.value); };
   typeSel.addEventListener("change", () => { ctSync(typeSel.value); lecT(); });
   const cat = $("#n-cat"); if (cat) cat.addEventListener("change", () => { ctSync($("#n-type").value); maj(); lecT(); });
+  const team = $("#n-team"); if (team) team.addEventListener("change", () => ctSync(typeSel.value));
   ctSync(typeSel.value); maj(); lecT();
 }
 /* Après l'enregistrement d'un écart (création ou traitement) : cause précise et récidive */
@@ -2081,10 +2088,10 @@ async function acCauseRecidive(e) {
       : projets.length ? projets.map(d => `projet <button class="lien-act" type="button" data-act="ac-a3" data-id="${d.projetId}">« ${esc(d.projet || "")} »</button>`).join(", ")
       : mesD.length ? `non retenu (${esc(mesD[0].decision || "")})` : "non envoyé"}
     ${enCours ? "" : ` · <button class="lien-act" type="button" data-act="ac-envoyer" data-id="${e.id}">Envoyer au groupe AC…</button>`}</div>`;
-  const typeCauses = (REF.causeTypes || []).filter(c => c.typeId === e.typeId && c.actif);
+  const typeCauses = ctPour(e.typeId, e.dept).filter(c => c.actif);
   return `<div class="ac-cr small">
     <div><strong>Cause précise :</strong> ${e.causeType ? esc(e.causeType) : !e.cause ? `<span class="muted">pas encore de cause</span>` : typeCauses.length ? `<span class="pill warn">À classer</span>` : `<span class="muted">aucune liste encore pour ce type (le groupe AC la bâtit)</span>`}
-      ${e.cause && typeCauses.length ? ` <select data-ac-ct="${e.id}" aria-label="Cause précise">${ctOptions(e.typeId, e.causeTypeId)}</select>` : ""}</div>
+      ${e.cause && typeCauses.length ? ` <select data-ac-ct="${e.id}" aria-label="Cause précise">${ctOptions(e.typeId, e.causeTypeId, e.dept)}</select>` : ""}</div>
     <div><strong>Récidive :</strong> ${de ? `de <button class="lien-act" type="button" data-act="detail" data-id="${de.id}">${esc(de.no)}</button> · <button class="lien-act" type="button" data-act="ac-recid-x" data-id="${e.id}">retirer</button>`
       : `non · <button class="lien-act" type="button" data-act="ac-recid" data-id="${e.id}">c'est une récidive…</button>`}${e.nbRecidives ? ` · <span class="pill bad">${e.nbRecidives} récidive${e.nbRecidives > 1 ? "s" : ""} de cet écart</span>` : ""}</div>${acLigne}</div>`;
 }
@@ -2125,16 +2132,17 @@ function acAClasser(ac) {
   const prop = (REF.causeTypes || []).filter(c => c.proposee && c.actif);
   const types = REF.types || [];
   const lignes = l.slice(0, 25).map(e => `<div class="ac-cl"><div><button class="lien-act" type="button" data-act="detail" data-id="${e.id}" title="Ouvrir l'écart pour le lire"><strong>${esc(e.no)}</strong></button> · ${esc(e.titre)}<div class="small muted">${esc(e.cause)}${e.causeDetail ? " · « " + esc(e.causeDetail) + " »" : ""}</div></div>
-    <select data-ac-classe="${e.id}" aria-label="Cause précise">${ctOptions(e.typeId, null).replace(/^<option value="">[^<]*<\/option>/, '<option value="">Choisir la cause précise…</option>')}</select>
-    <span class="ac-new"><input data-ac-nom="${e.id}" maxlength="80" placeholder="ou nouvelle cause" aria-label="Nouvelle cause précise"><button class="btn small" type="button" data-act="ac-cree" data-id="${e.id}" data-type="${e.typeId}">Créer</button></span></div>`).join("");
+    <select data-ac-classe="${e.id}" aria-label="Cause précise">${ctOptions(e.typeId, null, e.dept).replace(/^<option value="">[^<]*<\/option>/, '<option value="">Choisir la cause précise…</option>')}</select>
+    <span class="ac-new"><input data-ac-nom="${e.id}" maxlength="80" placeholder="ou nouvelle cause" aria-label="Nouvelle cause précise"><button class="btn small" type="button" data-act="ac-cree" data-id="${e.id}" data-type="${e.typeId}" data-dept="${esc(e.dept || "")}" title="Nouvelle cause propre au département de l'écart">Créer</button></span></div>`).join("");
   return `<p class="small muted" style="margin:0 0 8px">Écarts dont la cause (6M) est connue, mais pas encore rangée dans la liste fermée. Choisissez une cause existante, ou créez-en une si le cas revient.</p>
     ${lignes || `<div class="empty">Rien à classer.</div>`}${l.length > 25 ? `<div class="small muted">… et ${l.length - 25} autre(s).</div>` : ""}
-    <details style="margin-top:10px"><summary class="small">Liste des causes précises (${(REF.causeTypes || []).filter(c => c.actif).length} actives${prop.length ? `, ${prop.length} proposées à valider` : ""})</summary>
-    ${types.map(t => { const cs = (REF.causeTypes || []).filter(c => c.typeId === t.id); return cs.length ? `<div class="ac-ty"><div class="small"><span class="sq">${esc(t.cat)}</span> <strong>${esc(t.nom)}</strong></div>
-      ${cs.map(c => `<div class="ac-ct" data-off="${!c.actif}"><input data-ac-ren="${c.id}" value="${esc(c.nom)}" maxlength="80" aria-label="Nom de la cause"><span class="small muted">${c.nbEcarts} écart(s)</span>
+    <details style="margin-top:10px" ${ui.acCtDept !== undefined ? "open" : ""}><summary class="small">Liste des causes précises (${(REF.causeTypes || []).filter(c => c.actif).length} actives${prop.length ? `, ${prop.length} proposées à valider` : ""})</summary>
+    <div class="row small" style="gap:8px;align-items:center;margin:8px 0">Département <select data-ac-ctf aria-label="Filtrer les causes par département">${opt([["", "Tous"], ["*", "Communes à tous"], ...deptsProd().map(d => [d.code, d.nom])], ui.acCtDept || "")}</select></div>
+    ${types.map(t => { const f = ui.acCtDept || ""; const cs = (REF.causeTypes || []).filter(c => c.typeId === t.id && (!f || (f === "*" ? !c.dept : c.dept === f))); return cs.length ? `<div class="ac-ty"><div class="small"><span class="sq">${esc(t.cat)}</span> <strong>${esc(t.nom)}</strong></div>
+      ${cs.map(c => `<div class="ac-ct" data-off="${!c.actif}"><input data-ac-ren="${c.id}" value="${esc(c.nom)}" maxlength="80" aria-label="Nom de la cause"><select data-ac-dept="${c.id}" aria-label="Département de la cause">${opt([["", "Tous"], ...REF.departements.map(d => [d.code, d.nom])], c.dept || "")}</select><span class="small muted">${c.nbEcarts} écart(s)</span>
         ${c.proposee && c.actif ? `<button class="btn small" type="button" data-act="ac-valide" data-id="${c.id}">Valider</button>` : ""}
         <button class="btn small" type="button" data-act="ac-actif" data-id="${c.id}" data-v="${!c.actif}">${c.actif ? "Retirer" : "Remettre"}</button></div>`).join("")}</div>` : ""; }).join("")}
-    <p class="small muted">« Proposée » : cause de départ suggérée, à valider ou retirer par le groupe. Modifier un nom ou valider est réservé au groupe AC et à l'administrateur.</p></details>`;
+    <p class="small muted">« Tous » : la cause s'offre dans tous les départements. Sinon, seulement pour les écarts du département choisi. « Proposée » : cause de départ suggérée, à valider ou retirer par le groupe. Modifier un nom ou valider est réservé au groupe AC et à l'administrateur.</p></details>`;
 }
 const PDCA = [["P", "Planifier"], ["D", "Faire"], ["C", "Vérifier"], ["A", "Standardiser"]];
 function acProjets(ac) {
@@ -2188,7 +2196,7 @@ function acProjetForm(j, pre) {
   const typeNom = id => ((REF.types || []).find(t => t.id === id) || {}).nom || "";
   modal(`<h2>${j.id ? "Projet d'amélioration" : "Nouveau projet d'amélioration"}</h2>${dlPers()}<form id="f-ac-pj" class="form">
    <label class="full" for="pj-t">Titre<input id="pj-t" required maxlength="120" value="${esc(j.titre || "")}" placeholder="ex. Vérification croisée schéma et liste de matériel"></label>
-   <label class="full" for="pj-ct">Cause précise visée (facultatif)<select id="pj-ct">${opt([["", "Aucune en particulier"], ...cts.map(c => [String(c.id), typeNom(c.typeId) + " · " + c.nom])], String(j.causeTypeId || ""))}</select></label>
+   <label class="full" for="pj-ct">Cause précise visée (facultatif)<select id="pj-ct">${opt([["", "Aucune en particulier"], ...cts.map(c => [String(c.id), typeNom(c.typeId) + " · " + c.nom + (c.dept ? " (" + ctDeptNom(c.dept) + ")" : "")])], String(j.causeTypeId || ""))}</select></label>
    <label class="full" for="pj-p">Problème (les faits, les chiffres)<textarea id="pj-p" rows="2" maxlength="500">${esc(j.probleme || "")}</textarea></label>
    <label for="pj-cr">Cause racine<textarea id="pj-cr" rows="2" maxlength="400">${esc(j.causeRacine || "")}</textarea></label>
    <label for="pj-cm">Contre-mesure<textarea id="pj-cm" rows="2" maxlength="400">${esc(j.contreMesure || "")}</textarea></label>
@@ -2223,7 +2231,7 @@ document.addEventListener("click", async ev => {
       modal(`<h2>${esc(a.dataset.t)}</h2>${l.map(e => ecartCard(e, false)).join("")}<div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button></div>`); }
     else if (act === "ac-projet-new") acProjetForm(null, a.dataset.ct ? { causeTypeId: Number(a.dataset.ct), titre: "Réduire : " + a.dataset.t } : null);
     else if (act === "ac-projet") { const j = (await Api.projetsAC()).find(x => x.id === Number(a.dataset.id)); acProjetForm(j); }
-    else if (act === "ac-cree") { const nom = document.querySelector(`[data-ac-nom="${a.dataset.id}"]`).value; const ct = await Api.creerCauseType(Number(a.dataset.type), nom);
+    else if (act === "ac-cree") { const nom = document.querySelector(`[data-ac-nom="${a.dataset.id}"]`).value; const ct = await Api.creerCauseType(Number(a.dataset.type), nom, a.dataset.dept || null);
       await Api.classerCause(Number(a.dataset.id), Number(ct)); await acRefCauses(); render(); }
     else if (act === "ac-valide") { await Api.majCauseType(Number(a.dataset.id), { proposee: false }); await acRefCauses(); render(); }
     else if (act === "ac-actif") { await Api.majCauseType(Number(a.dataset.id), { actif: a.dataset.v === "true" }); await acRefCauses(); render(); }
@@ -2236,6 +2244,8 @@ document.addEventListener("change", async ev => {
   try {
     if (el.dataset.acF) { ui[el.dataset.acF] = el.dataset.acF === "acJours" ? Number(el.value) : el.value; render(); }
     else if (el.dataset.acClasse && el.value) { await Api.classerCause(Number(el.dataset.acClasse), Number(el.value)); await acRefCauses(); render(); }
+    else if (el.dataset.acDept !== undefined && el.matches("select")) { await Api.majCauseType(Number(el.dataset.acDept), { dept: el.value || null }); await acRefCauses(); }
+    else if (el.matches("[data-ac-ctf]")) { ui.acCtDept = el.value; render(); }
     else if (el.dataset.acRen) { await Api.majCauseType(Number(el.dataset.acRen), { nom: el.value }); await acRefCauses(); }
     else if (el.dataset.acDep) { await Api.marquerProcedureDeployee(Number(el.dataset.acDep), el.checked); render(); }
   } catch (err) { alertBox(err.message); render(); }
@@ -2328,7 +2338,7 @@ async function vProjetAC() {
           ${lies.map(e => `<div class="a3-ec"><button class="lien-act" type="button" data-act="detail" data-id="${e.id}">${esc(e.no)}</button> ${esc(e.titre)} <span class="muted">· ${fmtD(e.dateEcart)}</span>${j.modifiable ? ` <button class="lien-act no-print" type="button" data-act="a3-delier" data-e="${e.id}">retirer</button>` : ""}</div>`).join("")}
           ${j.modifiable ? `<div class="row no-print" style="gap:6px;margin-top:4px"><select id="a3-lier" aria-label="Lier un écart">${opt([["", "Lier un écart…"], ...cands.map(e => [String(e.id), e.no + " · " + e.titre])], "")}</select><button class="btn small" type="button" data-act="a3-lier">Lier</button></div>` : ""}</div></section>
       <section><h3><span>3</span> Objectif</h3>${ta("objectif", j.objectif, 2, "Où on veut être, et quand")}<label class="a3-l">Gain visé<input data-a3="gainAttendu" value="${esc(j.gainAttendu || "")}" maxlength="120" ${ro} placeholder="ex. −50 % de ces écarts en 3 mois"></label>
-        <label class="a3-l">Cause précise visée<select data-a3="causeTypeId" ${ro}>${opt([["", "Aucune en particulier"], ...(REF.causeTypes || []).filter(c => c.actif || c.id === j.causeTypeId).map(c => [String(c.id), typeNom(c.typeId) + " · " + c.nom])], String(j.causeTypeId || ""))}</select></label></section>
+        <label class="a3-l">Cause précise visée<select data-a3="causeTypeId" ${ro}>${opt([["", "Aucune en particulier"], ...(REF.causeTypes || []).filter(c => c.actif || c.id === j.causeTypeId).map(c => [String(c.id), typeNom(c.typeId) + " · " + c.nom + (c.dept ? " (" + ctDeptNom(c.dept) + ")" : "")])], String(j.causeTypeId || ""))}</select></label></section>
       <section><h3><span>4</span> Analyse des causes</h3>
         <div class="small muted">Diagramme causes-effet (6M) : une cause par ligne.</div>
         <div class="fishbone"><div class="fb-row">${M6.slice(0, 3).map(m => `<label class="fb-box"><b>${esc(m)}</b><textarea data-ish="${esc(m)}" rows="3" ${ro}>${esc((ish[m] || []).join("\n"))}</textarea></label>`).join("")}</div>
@@ -2659,7 +2669,7 @@ async function lecForm(l, pre) {
     <label class="full" for="le-t">Titre (ce qu'on a appris, en une ligne)<input id="le-t" maxlength="140" value="${esc(v.titre)}" placeholder="Ex. Vérifier la révision du dessin avant de commencer le filage"></label>
     <label for="le-d">Département<select id="le-d">${opt([["", "Toute l'usine"], ...REF.departements.map(x => [x.code, x.nom])], v.dept || "")}</select></label>
     <label for="le-ty">Type d'écart<select id="le-ty">${opt([["", "Aucun en particulier"], ...types.map(t => [String(t.id), `${t.cat} · ${t.nom}`])], String(v.typeId || ""))}</select></label>
-    <label class="full" for="le-ct">Cause précise<select id="le-ct">${ctOptions(v.typeId, v.causeTypeId ? Number(v.causeTypeId) : null)}</select></label>
+    <label class="full" for="le-ct">Cause précise<select id="le-ct">${ctOptions(v.typeId, v.causeTypeId ? Number(v.causeTypeId) : null, v.dept || null)}</select></label>
     <label class="full" for="le-p">Problème<textarea id="le-p" rows="2" maxlength="600">${esc(v.probleme || "")}</textarea></label>
     <label class="full" for="le-c">Cause<textarea id="le-c" rows="2" maxlength="600">${esc(v.cause || "")}</textarea></label>
     ${LEC_HORIZONS.map(([k, t, aide], i) => `<label class="full" for="le-h${i}">Solution à ${t.toLowerCase()} <span class="small muted">· ${aide}</span>${ta("le-h" + i, k, 2)}</label>`).join("")}
@@ -2672,7 +2682,8 @@ async function lecForm(l, pre) {
     <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button>
       ${d.peutValider && (!l || l.statut === "proposee") ? `<button class="btn" type="submit" data-st="proposee">Enregistrer sans valider</button><button class="btn primary" type="submit" data-st="validee">Valider la leçon</button>` : `<button class="btn primary" type="submit">${l ? "Enregistrer" : "Proposer la leçon"}</button>`}</div>
   </form>`);
-  $("#le-ty").addEventListener("change", () => { $("#le-ct").innerHTML = ctOptions($("#le-ty").value, null); });
+  const leCt = () => { $("#le-ct").innerHTML = ctOptions($("#le-ty").value, null, $("#le-d").value || null); };
+  $("#le-ty").addEventListener("change", leCt); $("#le-d").addEventListener("change", leCt);
   $("#f-lecon").addEventListener("submit", async ev => {
     ev.preventDefault();
     const btn = ev.submitter, st = btn && btn.dataset.st ? btn.dataset.st : ($("#le-s") ? $("#le-s").value : v.statut);
@@ -3319,6 +3330,8 @@ let renderSeq = 0;
 
 const eq = c => REF.equipes.find(e => e.code === c);
 /* Départements qui ont au moins une équipe active (Projets et chantiers n'en a plus : catégorie d'écarts et post-mortems seulement) */
+/* Type d'écart offert pour un département : aucun département coché = tous; soutien (Écarts EBI) = tous */
+const typePermis = (t, dept) => !dept || !(t.depts || []).length || t.depts.includes(dept) || !!(REF.departements.find(d => d.code === dept) || {}).soutien;
 const deptsActifs = () => REF.departements.filter(d => !d.soutien && REF.equipes.some(t => t.actif !== false && (t.dept === d.code || (t.strate <= 2 && (t.depts || []).includes(d.code))))).map(d => d.code);
 /* Départements de soutien (Installation, Achats, RH…) : écarts seulement, sans SQCDP, KPI ni rencontres */
 const deptSoutien = c => !!((REF.departements || []).find(d => d.code === c) || {}).soutien;
@@ -3745,8 +3758,8 @@ async function vAdmin() {
   ${baremesCarte(ref)}
   <div class="card" style="margin-top:12px"><h3>Cascade et escalade</h3><p class="small muted" style="margin:2px 0 6px">Équipes actives des départements du DMS. Les autres départements documentent leurs écarts sans équipe : ils sont suivis par leur responsable (Tableaux de bord, « Écarts hors DMS »).</p><div class="scroll"><table class="t" style="margin-top:6px"><thead><tr><th>Strate</th><th>Équipe</th><th>Escalade vers</th></tr></thead><tbody>${ref.equipes.filter(t => t.actif !== false).map(t => `<tr><td><span class="pill lvl">T${t.strate}</span></td><td>${esc(t.nom)}</td><td>${t.parent ? esc(eq(t.parent).nom) : "Dernier niveau"}</td></tr>`).join("")}</tbody></table></div></div>
   ${escaH}
-  <div class="card" style="margin-top:14px"><h3>Types d'écart (liste fermée)</h3><p class="small muted">Désactiver un type le retire du formulaire sans toucher aux écarts déjà documentés.</p>
-   <div class="kpis">${ref.categories.map(c => `<div class="kpi"><div class="k-l"><span class="sq">${c.code}</span>${esc(c.nom)}</div><div style="margin-top:6px;display:grid;gap:4px">${ref.types.filter(t => t.cat === c.code).map(t => `<label class="check" for="ty-${t.id}"><input type="checkbox" id="ty-${t.id}" data-act="type-actif" data-id="${t.id}" ${t.actif ? "checked" : ""}>${esc(t.nom)}</label>`).join("")}</div></div>`).join("")}</div>
+  <div class="card" style="margin-top:14px"><h3>Types d'écart (liste fermée)</h3><p class="small muted">Désactiver un type le retire du formulaire sans toucher aux écarts déjà documentés. Le bouton sous chaque type choisit les départements qui le voient : « Tous » si aucun n'est coché. Les départements de soutien voient tous les types.</p>
+   <div class="kpis">${ref.categories.map(c => `<div class="kpi"><div class="k-l"><span class="sq">${c.code}</span>${esc(c.nom)}</div><div style="margin-top:6px;display:grid;gap:4px">${ref.types.filter(t => t.cat === c.code).map(t => `<label class="check" for="ty-${t.id}"><input type="checkbox" id="ty-${t.id}" data-act="type-actif" data-id="${t.id}" ${t.actif ? "checked" : ""}>${esc(t.nom)}</label><button class="btn small ty-d" type="button" data-act="type-depts" data-id="${t.id}" title="Départements qui voient ce type">${(t.depts || []).length ? t.depts.map(esc).join(" · ") : "Tous"}</button>`).join("")}</div></div>`).join("")}</div>
    <form id="f-type" class="row" style="margin-top:10px"><select id="nt-cat" aria-label="Catégorie">${opt(ref.categories.map(c => [c.code, c.code + " · " + c.nom]), "Q")}</select><input id="nt-nom" maxlength="80" placeholder="Nouveau type d'écart" aria-label="Nouveau type d'écart" style="border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:var(--surface)"><button class="btn" type="submit">Ajouter</button></form></div>
   ${Api.ajouterPersonne ? `<div class="card" style="margin-top:14px"><h3>Personnes</h3><p class="small muted">Une personne se connecte avec le courriel inscrit ici. Créez aussi son compte dans Supabase (Authentication, Add user).</p>
    <div class="scroll"><table class="t"><thead><tr><th>Nom</th><th>Rôle</th><th>Courriel</th><th>Équipes</th><th>Admin</th>${Api.majPersonne ? "<th></th>" : ""}</tr></thead><tbody>${ref.personnes.map(p => `<tr class="${p.actif === false ? "muted" : ""}"><td>${esc(p.nom)}${p.actif === false ? " <span class='small'>(inactif)</span>" : ""}${p.profil === "sst" ? " <span class='pill neutral'>SST seulement</span>" : p.profil === "ecarts" ? " <span class='pill neutral'>Écarts EBI</span>" : ""}</td><td>${esc(p.role || "")}</td><td>${p.email ? esc(p.email) : `<span class="small" style="color:var(--bad)">aucun : ne peut pas se connecter</span>`}</td><td>${(p.equipes || []).length ? (p.equipes || []).map(esc).join(", ") : `<span class="small muted">aucune</span>`}</td><td>${p.admin ? "oui" : ""}</td>${Api.majPersonne ? `<td><button class="btn small" type="button" data-act="pers-mod" data-id="${p.id}">Modifier</button></td>` : ""}</tr>`).join("")}</tbody></table></div>
@@ -3778,6 +3791,14 @@ function baremesCarte(ref) {
    ${ref.departements.map(d => `<tr><td>${esc(d.nom)}${d.dms ? "" : ` <span class="small muted">(hors DMS)</span>`}</td><td><select data-bd="${esc(d.code)}" data-k="unite" aria-label="Unité, ${esc(d.nom)}">${opt(Object.entries(UNITES).map(([k, v]) => [k, v[0]]), d.unite || "min")}</select></td>
      <td>${num(d.code, "seuilTemps", d.seuilTemps)}</td><td>${num(d.code, "seuilCout", d.seuilCout, 1)}</td><td>${num(d.code, "escaladeTemps", d.escaladeTemps)}</td><td>${num(d.code, "escaladeCout", d.escaladeCout, 1)}</td>
      <td>${chk(d.code, "securiteToujours", d.securiteToujours)}</td><td>${chk(d.code, "exigeFab", d.exigeFab)}</td><td>${chk(d.code, "exigeProjet", d.exigeProjet)}</td><td><button class="btn small" type="button" data-act="bd-save" data-code="${esc(d.code)}">Enregistrer</button></td></tr>`).join("")}</tbody></table></div><div id="bd-msg" class="small" role="status"></div></div>`;
+}
+/* Départements qui voient un type d'écart (Administration) */
+function typeDeptsModal(id) {
+  const t = REF.types.find(x => x.id === id); if (!t) return; const cur = t.depts || [];
+  const ds = REF.departements.filter(d => !d.soutien && (deptsActifs().includes(d.code) || cur.includes(d.code)));
+  modal(`<h2>${esc(t.nom)}</h2><p class="small muted" style="margin-top:0">Cochez les départements qui voient ce type. Aucun coché : offert à tous.</p>
+   <div style="display:grid;gap:6px">${ds.map(d => `<label class="check" for="tyd-${d.code}"><input type="checkbox" id="tyd-${d.code}" data-tyd value="${d.code}" ${cur.includes(d.code) ? "checked" : ""}>${esc(d.nom)}</label>`).join("")}</div>
+   <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn" data-act="close" type="button">Annuler</button><button class="btn primary" data-act="type-depts-ok" data-id="${id}" type="button">Enregistrer</button></div>`);
 }
 async function baremeEnregistrer(code) {
   const v = {}; document.querySelectorAll(`[data-bd="${CSS.escape(code)}"]`).forEach(x => { v[x.dataset.k] = x.type === "checkbox" ? x.checked : x.value; });
@@ -3886,7 +3907,7 @@ async function procsRemplir() {
     PROC_NOMS = [...new Set([...((m && m.methodes) || []).filter(x => x.statut !== "retiree").map(x => x.titre), ...l.map(e => e.procedureNom).filter(n => n && n !== "À nommer")].filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")); }
   dl.innerHTML = PROC_NOMS.map(n => `<option value="${esc(n)}"></option>`).join("");
 }
-const ctAvec = typeId => (REF.causeTypes || []).some(c => c.typeId === Number(typeId) && c.actif);
+const ctAvec = (typeId, dept) => (REF.causeTypes || []).some(c => c.typeId === Number(typeId) && c.actif && (!c.dept || !dept || c.dept === dept));
 /* Un seul écran : l'écart, sa cause, ses actions et la suite (caucus, régler, escalader) */
 function detailsHtml(e) {
   e = e || {};
@@ -3894,7 +3915,7 @@ function detailsHtml(e) {
   return `<div class="full section-t">Cause et actions <span class="muted small">(si on les connaît déjà)</span></div>
   <label for="d-cause">Cause (6M)<select id="d-cause"><option value="">À déterminer</option>${REF.causes.map(c => `<option ${e.cause === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
   <label for="d-cd">Cause en une phrase<input id="d-cd" maxlength="140" value="${esc(e.causeDetail || "")}"></label>
-  ${typeof ctOptions === "function" ? `<label class="full" for="d-ct" id="d-ct-l" ${ctAvec(e.typeId) ? "" : "hidden"}>Cause précise <span class="muted small">(liste du groupe AC)</span><select id="d-ct" data-init="${e.causeTypeId || ""}">${ctOptions(e.typeId, e.causeTypeId || null)}</select></label>` : ""}
+  ${typeof ctOptions === "function" ? `<label class="full" for="d-ct" id="d-ct-l" ${ctAvec(e.typeId, e.dept) ? "" : "hidden"}>Cause précise <span class="muted small">(liste du groupe AC)</span><select id="d-ct" data-init="${e.causeTypeId || ""}" data-dept="${esc(e.dept || "")}">${ctOptions(e.typeId, e.causeTypeId || null, e.dept)}</select></label>` : ""}
   <div class="full">${(e.actions || []).length ? `<div class="small muted" style="margin-bottom:4px">Actions déjà inscrites</div><ul class="small" style="margin:0 0 8px;padding-left:18px">${e.actions.map(a => `<li>${a.horizon} · ${esc(a.texte)} · ${esc(a.responsable)} · ${fmtD(a.echeance)} · ${ASTATUT[a.statut]}</li>`).join("")}</ul>` : ""}
    <div class="small muted" style="margin-bottom:4px">Actions court (CT), moyen (MT) et long terme (LT)</div><div id="d-acts">${actRowHtml("CT")}</div><button class="btn small" type="button" data-act="add-act">+ Ajouter une action</button></div>
   ${collabHtml(deja)}
@@ -4011,7 +4032,7 @@ function openNew(team, cat, pre) {
     return (cat === "S" && secu) || v >= st || c >= sc; };
   const refTxt = () => $("#n-poste").value.trim() || ($("#n-fab").value.trim() ? "FAB " + $("#n-fab").value.trim() : "") || ($("#n-projet").value.trim() ? "Projet " + $("#n-projet").value.trim() : "") || "…";
   const upd = () => { const cat = $("#n-cat").value, sel = $("#n-type"), cur = sel.value;
-    sel.innerHTML = REF.types.filter(t => t.cat === cat && t.actif).map(t => `<option value="${t.id}" ${String(t.id) === cur ? "selected" : ""}>${esc(t.nom)}</option>`).join("");
+    sel.innerHTML = REF.types.filter(t => t.cat === cat && t.actif && typePermis(t, deptF())).map(t => `<option value="${t.id}" ${String(t.id) === cur ? "selected" : ""}>${esc(t.nom)}</option>`).join("");
     const tn = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : ""; $("#n-prev").textContent = tn + " · " + refTxt();
     const ok = auBareme();
     $("#n-bareme").innerHTML = ok == null ? `<div class="notice info">Choisissez ${contrib ? "le département" : "l'équipe"} : le barème dépend du département.</div>` : ok ? `<div class="notice ok">Au barème : l'écart se documente.</div>` : `<div class="notice warn">Sous le barème (${esc(seuilTxt(deptF()))}) : réglez-le sur place, sans fiche.</div>`;
@@ -4168,6 +4189,9 @@ document.addEventListener("click", async ev => {
     else if (act === "arch-lot") { const n = await Api.archiverFermes(Number($("#arch-j").value)); $("#mn-msg").innerHTML = `<div class="notice ok">${n} écart(s) envoyé(s) aux archives.</div>`; }
     else if (act === "menage") menageModal(a.dataset.quoi);
     else if (act === "menage-ok") await menageFaire(a.dataset.quoi);
+    else if (act === "type-depts") typeDeptsModal(Number(a.dataset.id));
+    else if (act === "type-depts-ok") { const id = Number(a.dataset.id), l = [...document.querySelectorAll("[data-tyd]:checked")].map(c => c.value);
+      await Api.majTypeDepts(id, l); REF = await Api.referentiels(); closeModal(); render(); }
   } catch (err) { modal(`<h2>Erreur</h2><div class="notice bad">${esc(err.message)}</div><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-act="close" type="button">Fermer</button></div>`); }
 });
 document.addEventListener("change", async ev => {
