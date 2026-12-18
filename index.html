@@ -683,6 +683,7 @@ body.mode-tableau .run-bar{border-radius:0 0 12px 12px}
 .bd-t select{border:1px solid var(--line);border-radius:6px;padding:4px;background:var(--surface);color:var(--ink)}
 .ty-d{justify-self:start;margin:-2px 0 4px 24px;font-size:.72rem;padding:1px 8px;min-height:0}
 .kpi .kpi-pbi{margin-top:6px;display:inline-block}
+.kf-rencs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px;margin-top:4px}
 </style>
 </head>
 <body>
@@ -705,7 +706,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.30.0", dateVersion: "18 décembre 2026"
+  version: "0.31.0", dateVersion: "18 décembre 2026"
 };
 
 </script>
@@ -840,6 +841,10 @@ function supabaseApi(cfg) {
       if (error) { let m = error.message; try { const j = await error.context.json(); m = j.erreur || m; } catch (e) {} throw new Error(m); }
       return data; },
     majCible: (code, d) => rpc("maj_cible", { p_code: code, p_cible: Number(d.cible) }),
+    creerKpi: d => rpc("creer_kpi", { p: d }),
+    majKpi: (code, d) => rpc("maj_kpi", { p_code: code, p: d }),
+    majKpiRencontres: (code, partout, l) => rpc("maj_kpi_rencontres", { p_code: code, p_partout: !!partout, p_rencontres: l || [] }),
+    majRencontreKpis: (renc, l) => rpc("maj_rencontre_kpis", { p_rencontre: renc, p_codes: l || [] }),
     saisirKpiRatio: (code, d) => rpc("saisir_kpi_ratio", { p_code: code, p_date: d.date, p_details: d.details || {} }),
     saisirKpiMois: (code, d) => rpc("saisir_kpi_mois", { p_code: code, p_mois: d.mois + "-01", p_valeur: d.valeur === null || d.valeur === "" ? null : Number(d.valeur), p_details: d.details || {} }),
     saisirKpi: (code, d) => rpc("saisir_kpi", { p_code: code, p_debut: d.date, p_valeur: d.valeur === null || d.valeur === "" ? null : Number(d.valeur) }),
@@ -3530,13 +3535,13 @@ function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd, ced
   if (b === "postmortems") return typeof pmBloc === "function" ? pmBloc(pm) : "";
   const depts = t.strate === 1 ? [t.dept] : t.strate === 2 ? t.depts : deptsActifs();
   const scope = ecarts.filter(e => inTeamScope(e, t));
-  if (b === "kpi") return kpiTiles(kpi.filter(k => depts.includes(k.dept)), depts.length > 1);
+  if (b === "kpi") return kpiTiles(kpi.filter(k => kpiDansRenc(k, m.code, depts)), depts.length > 1) + kpiGererBtn(m);
   if (b && b.startsWith("sqcdp-")) { const L = b.slice(6);
-    const ks = kpi.filter(k => depts.includes(k.dept) && k.cat === L);
+    const ks = kpi.filter(k => kpiDansRenc(k, m.code, depts) && k.cat === L);
     const l = ecarts.filter(e => e.cat === L && e.equipeCourante === t.code && e.statut === "Ouvert").sort((a, c) => sev(c) - sev(a));
     const plan = L === "D" && t.strate === 1 ? `<div style="margin-bottom:10px">${bloc("plan", { m, t, ecarts, actions, sujets, kpi, ractions })}</div>` : "";
     const cedH = "";
-    return plan + cedH + (ks.length ? kpiTiles(ks, depts.length > 1) : `<div class="muted small">Aucun KPI ${L} défini pour cette équipe.</div>`)
+    return plan + cedH + (ks.length ? kpiTiles(ks, depts.length > 1) : `<div class="muted small">Aucun KPI ${L} défini pour cette rencontre.</div>`) + kpiGererBtn(m)
       + `<div class="row between" style="margin:10px 0 8px"><span class="muted small">${l.length ? l.length + " écart(s) " + L + " à traiter à ce niveau, les plus graves d'abord." : "Aucun écart " + L + " à traiter à ce niveau."}</span><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" data-cat="${L}" type="button">+ Documenter un écart ${L}</button></div>`
       + l.map(e => ecartCard(e, true)).join("") + surveillanceHtml(t, ecarts, L) + visiblesHtml(t, ecarts, L) + (L === "D" && wd && typeof wdHtml === "function" ? wdHtml(wd.filter(d => depts.includes(d.dept)), depts) : "") + ractPoint(L, m, ractions, ecarts); }
   if (b === "securite") { const l = scope.filter(e => e.cat === "S" && e.statut !== "Ferme"); const jsa = kpi.filter(k => depts.includes(k.dept) && k.nom === "Jours sans accident");
@@ -3581,7 +3586,7 @@ function kpiMoisHtml(k) {
     d.sousCible != null ? d.sousCible + " commande" + (d.sousCible > 1 ? "s" : "") + " sous la cible" + (d.total ? " sur " + d.total : "") : ""].filter(Boolean);
   return `<div class="k-c">${esc(bits.join(" · "))}</div>${lienPbi(k)}`;
 }
-const unit = k => k.unite === "%" ? " %" : k.unite === "h" ? " h" : k.unite === "j" ? " j" : "";
+const unit = k => k.unite === "%" ? " %" : k.unite === "h" ? " h" : k.unite === "j" ? " j" : k.unite === "$" ? " $" : "";
 const cibleTxt = k => k.sens === "=" ? "À suivre, sans cible" : `Cible ${k.sens === "+" ? "≥" : "≤"} ${nf(k.cible)}${unit(k)}`;
 const kpiState = k => { const v = last(k); if (v == null || k.cible == null || k.sens === "=") return ""; return (k.sens === "+" ? v >= k.cible : v <= k.cible) ? "ok" : "bad"; };
 function spark(vals, st) { const arr = vals.map(v => v.valeur).filter(v => v != null); if (arr.length < 2) return ""; const w = 84, h = 28, mn = Math.min(...arr), mx = Math.max(...arr), r = mx - mn || 1;
@@ -3606,6 +3611,7 @@ async function openKpi(code) {
   <div class="full" id="k-msg"></div><div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button><button class="btn primary" type="submit">Enregistrer</button></div></form>
   <div class="two" style="margin-top:12px"><div><h3 style="margin-bottom:6px">8 dernières semaines</h3><table class="t"><thead><tr><th>Semaine finissant le</th><th style="text-align:right">Valeur</th></tr></thead><tbody>${k.valeurs.slice().reverse().map(v => `<tr><td>${fmtD(v.debut)}</td><td class="num" style="text-align:right">${nf(v.valeur)}${v.valeur == null ? "" : unit(k)}</td></tr>`).join("")}</tbody></table></div>
   <div><h3 style="margin-bottom:6px">Saisies manuelles</h3>${(k.saisies || []).length ? `<table class="t"><thead><tr><th>Date</th><th>Valeur</th><th>Par</th><th></th></tr></thead><tbody>${k.saisies.map(x => `<tr><td>${fmtD(x.date)}</td><td class="num">${nf(x.valeur)}${unit(k)}</td><td>${esc(x.par)}</td><td><button class="btn small" type="button" data-act="kpi-effacer" data-code="${esc(k.code)}" data-date="${x.date}">Effacer</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">Aucune saisie pour l'instant.</div>`}</div></div>`);
+  $(".modal").insertAdjacentHTML("beforeend", kpiGestionHtml(k));
   $("#f-kpi").addEventListener("submit", async ev => { ev.preventDefault();
     try { const v = $("#k-val").value; const cibleChange = ME.admin && $("#k-cible") && Number($("#k-cible").value) !== Number(k.cible);
       if (v === "" && !cibleChange) { formErr("k-msg", "Inscrivez une valeur."); return; }
@@ -3629,6 +3635,7 @@ function openKpiMois(k) {
   <div class="full" id="k-msg"></div><div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button><button class="btn primary" type="submit">Enregistrer</button></div></form>
   <h3 style="margin:12px 0 6px">12 derniers mois</h3><div class="scroll"><table class="t"><thead><tr><th>Mois</th><th style="text-align:right">Marge</th><th style="text-align:right">Cumul</th><th style="text-align:right">Sous la cible</th></tr></thead><tbody>${(k.valeurs || []).slice().reverse().map(v => { const d = v.details || {};
     return `<tr><td>${esc(kpiMoisTxt(v.debut))}</td><td class="num" style="text-align:right">${nf(v.valeur)}${v.valeur == null ? "" : unit(k)}</td><td class="num" style="text-align:right">${d.cumul == null ? "–" : nf(d.cumul) + unit(k)}</td><td class="num" style="text-align:right">${d.sousCible == null ? "–" : d.sousCible + (d.total ? " / " + d.total : "")}</td></tr>`; }).join("")}</tbody></table></div>`);
+  $(".modal").insertAdjacentHTML("beforeend", kpiGestionHtml(k));
   remplir(moisFerme()); $("#km-mois").addEventListener("change", () => remplir($("#km-mois").value));
   $("#f-kpim").addEventListener("submit", async ev => { ev.preventDefault();
     try { const m = $("#km-mois").value, v = $("#km-val").value, cibleChange = ME.admin && $("#k-cible") && Number($("#k-cible").value) !== Number(k.cible);
@@ -3654,6 +3661,7 @@ function openKpiRatio(k) {
   <div class="full" id="k-msg"></div><div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button><button class="btn primary" type="submit">Enregistrer</button></div></form>
   <h3 style="margin:12px 0 6px">Saisies</h3>${(k.saisies || []).length ? `<div class="scroll"><table class="t"><thead><tr><th>Semaine</th><th style="text-align:right">Efficacité</th><th style="text-align:right">Estimées</th><th style="text-align:right">Réelles</th><th>Par</th><th></th></tr></thead><tbody>${k.saisies.map(x => { const d = x.details || {};
     return `<tr><td>${fmtD(x.date)}</td><td class="num" style="text-align:right">${nf(x.valeur)}${unit(k)}</td><td class="num" style="text-align:right">${d.est == null ? "–" : nf(d.est) + " h"}</td><td class="num" style="text-align:right">${d.reel == null ? "–" : nf(d.reel) + " h"}</td><td>${esc(x.par)}</td><td><button class="btn small" type="button" data-act="kpi-effacer" data-code="${esc(k.code)}" data-date="${esc(x.date)}">Effacer</button></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="muted small">Aucune saisie.</div>`}`);
+  $(".modal").insertAdjacentHTML("beforeend", kpiGestionHtml(k));
   const lire = () => gs.length ? gs.map((g, i) => [g, $("#kr-e" + i).value, $("#kr-r" + i).value]) : [[null, $("#kr-e").value, $("#kr-r").value]];
   const calc = () => { const l = lire().filter(x => x[1] !== "" && x[2] !== ""), te = l.reduce((a, x) => a + Number(x[1]), 0), tr = l.reduce((a, x) => a + Number(x[2]), 0), p = pctR(te, tr);
     $("#kr-calc").innerHTML = p == null ? "" : `Efficacité calculée : <strong>${nf(p)} %</strong>` + (gs.length && l.length > 1 ? " · " + l.map(x => esc(x[0]) + " " + nf(pctR(Number(x[1]), Number(x[2]))) + " %").join(" · ") : ""); };
@@ -3666,6 +3674,88 @@ function openKpiRatio(k) {
         await Api.saisirKpiRatio(k.code, { date: $("#kr-date").value, details: det }); }
       if (cibleChange) await Api.majCible(k.code, { cible: Number($("#k-cible").value) });
       closeModal(); await openKpi(k.code); render(); } catch (err) { formErr("k-msg", err.message); } });
+}
+/* ---------- Créateur de KPI et rencontres (v0.31.0) ----------
+   Un KPI « partout » paraît dans toutes les rencontres qui couvrent son département; kpi.rencontres ajoute des rencontres.
+   Les droits sont vérifiés par le serveur : administrateurs, et coordonnateurs (T2) pour leur département. */
+const rencDepts = r => { const t = eq(r.equipe); if (!t) return []; return t.strate === 1 ? [t.dept] : t.strate === 2 ? (t.depts || []) : deptsActifs(); };
+const kpiDansRenc = (k, code, depts) => (k.partout !== false && depts.includes(k.dept)) || (k.rencontres || []).includes(code);
+const peutGererKpi = d => !!(ME && (ME.admin || myTeams().map(eq).some(t => t && t.actif !== false && t.strate === 2 && (t.dept === d || (t.depts || []).includes(d)))));
+const peutGererRenc = r => { const ds = rencDepts(r); return !!(ME && (ME.admin || (ds.length && ds.every(peutGererKpi)))); };
+const kpiGererBtn = m => peutGererRenc(m) ? `<div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn small" type="button" data-act="kpi-renc-gerer" data-renc="${esc(m.code)}">Gérer les KPI</button></div>` : "";
+const rencNom = c => ((RENC || []).find(r => r.code === c) || {}).nom || c;
+function kpiRencTxt(k) {
+  const ex = (k.rencontres || []).map(rencNom);
+  if (k.partout !== false) return "Toutes les rencontres de " + deptNom(k.dept) + (ex.length ? " · et " + ex.join(", ") : "");
+  return ex.length ? ex.join(", ") : "Aucune rencontre";
+}
+function kpiGestionHtml(k) {
+  return `<div class="card" style="margin-top:12px;padding:10px 12px"><div class="row between" style="gap:8px;flex-wrap:wrap"><div class="small"><strong>Rencontres où il paraît</strong><br>${esc(kpiRencTxt(k))}</div>
+   ${peutGererKpi(k.dept) ? `<button class="btn small" type="button" data-act="kpi-form" data-code="${esc(k.code)}">Modifier le KPI et ses rencontres</button>` : ""}</div></div>`;
+}
+const KPI_CALCS = [["heures", "Heures perdues (écarts)"], ["jours", "Jours perdus (écarts)"], ["quasi", "Quasi-accidents déclarés"], ["jsa", "Jours sans accident"], ["retard", "Actions en retard"], ["wrike_deplacees", "Étapes Wrike déplacées"]];
+/* Créer ou modifier un KPI; pre.rencontre coche d'avance la rencontre d'où l'on vient */
+async function kpiForm(code, pre) {
+  pre = pre || {}; const tous = await Api.kpiBanque(""), k = code ? tous.find(x => x.code === code) : null; if (code && !k) return;
+  const depts = REF.departements.filter(d => !d.soutien && peutGererKpi(d.code) && (deptsActifs().includes(d.code) || (k && k.dept === d.code)));
+  if (!depts.length) { alertBox("Réservé aux administrateurs et aux coordonnateurs du département."); return; }
+  const d0 = k ? k.dept : (pre.dept && depts.some(d => d.code === pre.dept) ? pre.dept : depts[0].code);
+  const mode0 = k ? (k.calcule ? "calc" : k.saisie === "ratio" ? "ratio" : "valeur") : (pre.rencontre ? "valeur" : "valeur");
+  const types = REF.types.filter(t => t.actif).map(t => ["type:" + t.nom, "Nombre d'écarts du type : " + t.nom]);
+  const calcSel = k && k.calcule ? k.calc || "" : "";
+  modal(`<h2>${k ? "Modifier le KPI" : "Nouveau KPI"}</h2>
+  <form id="f-kform" class="form">
+   <label for="kf-dept">Département<select id="kf-dept" ${k ? "disabled" : ""}>${opt(depts.map(d => [d.code, d.nom]), d0)}</select></label>
+   <label for="kf-cat">Lettre SQCDP<select id="kf-cat">${opt(REF.categories.map(c => [c.code, c.code + " · " + c.nom]), k ? k.cat : "C")}</select></label>
+   <label class="full" for="kf-nom">Nom<input id="kf-nom" maxlength="80" value="${esc(k ? k.nom : "")}" placeholder="Retouches de peinture (semaine)"></label>
+   <label for="kf-unite">Unité<select id="kf-unite">${opt([["", "nombre"], ["%", "%"], ["h", "heures"], ["j", "jours"], ["$", "$"]], k ? k.unite : "")}</select></label>
+   <label for="kf-per">Rythme<select id="kf-per">${opt([["semaine", "Semaine"], ["mois", "Mois"]], k ? (k.periode || "semaine") : "semaine")}</select></label>
+   <label for="kf-sens">Sens<select id="kf-sens">${opt([["-", "Plus bas = mieux"], ["+", "Plus haut = mieux"], ["=", "À suivre, sans cible"]], k ? k.sens : "-")}</select></label>
+   <label for="kf-cible">Cible<input id="kf-cible" type="number" step="any" value="${k ? k.cible : ""}"></label>
+   <fieldset class="full" style="border:0;padding:0;margin:0"><legend class="small muted" style="margin-bottom:4px">Comment on obtient la valeur</legend>
+    <label class="check" for="kf-m1"><input type="radio" name="kf-mode" id="kf-m1" value="valeur" ${mode0 === "valeur" ? "checked" : ""}> Saisie manuelle : une valeur</label>
+    <label class="check" for="kf-m2"><input type="radio" name="kf-mode" id="kf-m2" value="ratio" ${mode0 === "ratio" ? "checked" : ""}> Saisie manuelle : estimé ÷ réel (hebdomadaire)</label>
+    <label class="check" for="kf-m3"><input type="radio" name="kf-mode" id="kf-m3" value="calc" ${mode0 === "calc" ? "checked" : ""}> Calculé par le DMS (hebdomadaire)</label></fieldset>
+   <label class="full" for="kf-calc" id="kf-calc-l">Calcul<select id="kf-calc">${opt([...types, ...KPI_CALCS], calcSel || (types[0] || [""])[0])}</select></label>
+   <label class="full" for="kf-gr" id="kf-gr-l">Groupes (facultatif, séparés par des virgules)<input id="kf-gr" value="${esc(k && k.groupes ? k.groupes.join(", ") : "")}" placeholder="COMACT, EBI"></label>
+   <label class="full" for="kf-lien">Lien Power BI (facultatif)<input id="kf-lien" value="${esc(k && k.lien ? k.lien : "")}" placeholder="https://app.powerbi.com/…"></label>
+   <fieldset class="full" style="border:0;padding:0;margin:0"><legend class="small muted" style="margin-bottom:4px">Rencontres où il paraît</legend>
+    <label class="check" for="kf-partout"><input type="checkbox" id="kf-partout" ${!k || k.partout !== false ? "checked" : ""}> <span id="kf-partout-t"></span></label>
+    <div id="kf-rencs" class="kf-rencs"></div></fieldset>
+   <div class="full" id="k-msg"></div>
+   <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="submit">${k ? "Enregistrer" : "Créer le KPI"}</button></div></form>`);
+  const choisies = new Set(k ? (k.rencontres || []) : (pre.rencontre ? [pre.rencontre] : []));
+  if (!k && pre.rencontre) $("#kf-partout").checked = false;
+  const majRencs = () => { const d = $("#kf-dept").value; $("#kf-partout-t").textContent = "Toutes les rencontres de " + deptNom(d);
+    const l = (RENC || []).filter(r => eq(r.equipe) && (rencDepts(r).includes(d) || choisies.has(r.code)) && (choisies.has(r.code) || peutGererRenc(r)));
+    $("#kf-rencs").innerHTML = l.length ? l.map(r => `<label class="check" for="kfr-${esc(r.code)}"><input type="checkbox" id="kfr-${esc(r.code)}" data-kfr value="${esc(r.code)}" ${choisies.has(r.code) ? "checked" : ""}> ${esc(r.nom)}</label>`).join("") : `<span class="small muted">Aucune rencontre.</span>`; };
+  const majMode = () => { const m = (document.querySelector('input[name="kf-mode"]:checked') || {}).value; $("#kf-calc-l").hidden = m !== "calc"; $("#kf-gr-l").hidden = m !== "ratio";
+    if (m !== "valeur") $("#kf-per").value = "semaine"; $("#kf-per").disabled = m !== "valeur"; };
+  $("#f-kform").addEventListener("change", ev => { if (ev.target.matches("[data-kfr]")) { ev.target.checked ? choisies.add(ev.target.value) : choisies.delete(ev.target.value); } if (ev.target.id === "kf-dept") majRencs(); majMode(); });
+  majRencs(); majMode();
+  $("#f-kform").addEventListener("submit", async ev => { ev.preventDefault();
+    const m = (document.querySelector('input[name="kf-mode"]:checked') || {}).value;
+    const d = { dept: $("#kf-dept").value, cat: $("#kf-cat").value, nom: $("#kf-nom").value.trim(), unite: $("#kf-unite").value, sens: $("#kf-sens").value, cible: $("#kf-cible").value,
+      periode: $("#kf-per").value, saisie: m === "ratio" ? "ratio" : "valeur", calc: m === "calc" ? $("#kf-calc").value : "", lien: $("#kf-lien").value.trim(),
+      groupes: m === "ratio" ? $("#kf-gr").value.split(",").map(x => x.trim()).filter(Boolean) : [], source: k && m === mode0 ? k.source || "" : "", partout: $("#kf-partout").checked, rencontres: [...choisies] };
+    if (d.nom.length < 3) { formErr("k-msg", "Inscrivez le nom du KPI."); return; }
+    if (d.sens !== "=" && d.cible === "") { formErr("k-msg", "Inscrivez la cible."); return; }
+    try { if (k) { await Api.majKpi(k.code, d); await Api.majKpiRencontres(k.code, d.partout, d.rencontres); } else await Api.creerKpi(d);
+      closeModal(); render(); } catch (err) { formErr("k-msg", err.message); } });
+}
+/* Depuis une rencontre : cocher les KPI qui y paraissent */
+async function kpiRencGerer(code) {
+  const r = (RENC || []).find(x => x.code === code); if (!r) return; const ds = rencDepts(r);
+  const tous = (await Api.kpiBanque("")).filter(k => k.actif !== false), ici = tous.filter(k => ds.includes(k.dept)), autres = tous.filter(k => !ds.includes(k.dept));
+  const ligne = k => `<label class="check kr-l" for="krg-${esc(k.code)}" data-txt="${esc((k.nom + " " + deptNom(k.dept)).toLowerCase())}"><input type="checkbox" id="krg-${esc(k.code)}" data-krg value="${esc(k.code)}" ${kpiDansRenc(k, code, ds) ? "checked" : ""}> <span class="sq">${k.cat}</span> ${esc(k.nom)} <span class="small muted">· ${esc(deptNom(k.dept))}</span></label>`;
+  modal(`<h2>KPI de la rencontre</h2><p class="small muted" style="margin-top:0">${esc(r.nom)} · cochez ce qui paraît ici. Un KPI décoché reste dans ses autres rencontres.</p>
+   <input id="krg-q" type="search" placeholder="Chercher un KPI" aria-label="Chercher un KPI" style="width:100%;margin-bottom:8px">
+   <div class="small muted" style="margin:4px 0">${esc(ds.map(deptNom).join(", ") || "Ce département")}</div><div style="display:grid;gap:4px">${ici.map(ligne).join("") || `<span class="small muted">Aucun KPI.</span>`}</div>
+   <div class="small muted" style="margin:10px 0 4px">Autres départements</div><div style="display:grid;gap:4px">${autres.map(ligne).join("") || `<span class="small muted">Aucun.</span>`}</div>
+   <div id="k-msg"></div>
+   <div class="row" style="justify-content:space-between;margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="kpi-form-renc" data-renc="${esc(code)}">+ Créer un KPI</button>
+    <span class="row" style="gap:8px"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="button" data-act="kpi-renc-ok" data-renc="${esc(code)}">Enregistrer</button></span></div>`);
+  $("#krg-q").addEventListener("input", () => { const q = $("#krg-q").value.trim().toLowerCase(); document.querySelectorAll(".kr-l").forEach(l => { l.hidden = q && !l.dataset.txt.includes(q); }); });
 }
 function kpiTiles(list, grouped) {
   if (!list.length) return `<div class="empty">Aucun KPI défini pour cette portée.</div>`;
@@ -3856,7 +3946,7 @@ async function vAdmin() {
   ${Api.remiseAZero ? `<div class="card" style="margin-top:14px"><h3>Sauvegarde et ménage</h3><p class="small muted">Pour repartir à neuf après des essais. Une copie complète de la base se télécharge d'abord sur votre ordinateur, automatiquement.</p>
    <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn" type="button" data-act="sauvegarde">Télécharger une sauvegarde</button><button class="btn" type="button" data-act="menage" data-quoi="journal">Vider le journal des modifications</button><button class="btn" type="button" data-act="menage" data-quoi="tout" style="border-color:var(--bad);color:var(--bad)">Remise à zéro des données d'essai</button></div></div>` : ""}
   ${Api.journal ? `<div class="card" style="margin-top:14px"><div class="row between"><div><h3>Journal des modifications</h3><p class="small muted" style="margin:2px 0 0">Toutes les modifications : qui, quand, avant et après, avec filtres et recherche.</p></div><a class="btn" href="#journal">Ouvrir le journal</a></div></div>` : ""}
-  <div class="card" style="margin-top:14px"><h3>Banque de KPI et cibles</h3><p class="small muted">Un KPI décoché passe en réserve : il quitte les rencontres et l'accueil, mais garde son historique. Recochez-le quand le sujet revient. Cibles à valider par les VP.</p><div class="scroll"><table class="t"><thead><tr><th>Affiché</th><th>Département</th><th></th><th>KPI</th><th>Source</th><th>Sens</th><th>Cible</th></tr></thead><tbody>${kpi.map(k => `<tr class="${k.actif === false ? "muted" : ""}"><td>${Api.majKpiActif ? `<input type="checkbox" data-act="kpi-actif" data-code="${esc(k.code)}" ${k.actif === false ? "" : "checked"} aria-label="Afficher ${esc(k.nom)}">` : "oui"}</td><td>${esc(deptNom(k.dept))}</td><td><span class="sq">${k.cat}</span></td><td>${esc(k.nom)}</td><td>${esc(k.source)}</td><td>${k.sens === "+" ? "Plus haut = mieux" : k.sens === "=" ? "À suivre" : "Plus bas = mieux"}</td><td><input type="number" step="any" value="${k.cible}" data-act="cible" data-code="${k.code}" aria-label="Cible de ${esc(k.nom)}" style="width:90px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--surface)">${unit(k)}</td></tr>`).join("")}</tbody></table></div></div>`;
+  <div class="card" style="margin-top:14px"><div class="row between" style="gap:8px;flex-wrap:wrap"><h3>Banque de KPI et cibles</h3><button class="btn small primary" type="button" data-act="kpi-form">+ Nouveau KPI</button></div><p class="small muted">Un KPI décoché passe en réserve : il quitte les rencontres et l'accueil, mais garde son historique. Recochez-le quand le sujet revient. Cibles à valider par les VP.</p><div class="scroll"><table class="t"><thead><tr><th>Affiché</th><th>Département</th><th></th><th>KPI</th><th>Source</th><th>Sens</th><th>Cible</th><th>Rencontres</th><th></th></tr></thead><tbody>${kpi.map(k => `<tr class="${k.actif === false ? "muted" : ""}"><td>${Api.majKpiActif ? `<input type="checkbox" data-act="kpi-actif" data-code="${esc(k.code)}" ${k.actif === false ? "" : "checked"} aria-label="Afficher ${esc(k.nom)}">` : "oui"}</td><td>${esc(deptNom(k.dept))}</td><td><span class="sq">${k.cat}</span></td><td>${esc(k.nom)}</td><td>${esc(k.source)}</td><td>${k.sens === "+" ? "Plus haut = mieux" : k.sens === "=" ? "À suivre" : "Plus bas = mieux"}</td><td><input type="number" step="any" value="${k.cible}" data-act="cible" data-code="${k.code}" aria-label="Cible de ${esc(k.nom)}" style="width:90px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--surface)">${unit(k)}</td><td class="small">${esc(kpiRencTxt(k))}</td><td>${peutGererKpi(k.dept) ? `<button class="btn small" type="button" data-act="kpi-form" data-code="${esc(k.code)}">Modifier</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
 /* ---------- Fenêtres ---------- */
@@ -4237,6 +4327,10 @@ document.addEventListener("click", async ev => {
     else if (act === "escalader") await openTraiter(a.dataset.id, "escalader");
     else if (act === "transferer") await openTraiter(a.dataset.id, "transferer");
     else if (act === "kpi") await openKpi(a.dataset.code);
+    else if (act === "kpi-form") await kpiForm(a.dataset.code || null);
+    else if (act === "kpi-form-renc") { const r = (RENC || []).find(x => x.code === a.dataset.renc); await kpiForm(null, { rencontre: a.dataset.renc, dept: r ? rencDepts(r)[0] : null }); }
+    else if (act === "kpi-renc-gerer") await kpiRencGerer(a.dataset.renc);
+    else if (act === "kpi-renc-ok") { try { await Api.majRencontreKpis(a.dataset.renc, [...document.querySelectorAll("[data-krg]:checked")].map(c => c.value)); closeModal(); render(); } catch (err) { formErr("k-msg", err.message); } }
     else if (act === "kpi-effacer") { await Api.saisirKpi(a.dataset.code, { date: a.dataset.date, valeur: null }); await openKpi(a.dataset.code); render(); }
     else if (act === "add-act") $("#d-acts").insertAdjacentHTML("beforeend", actRowHtml("MT"));
     else if (act === "col-x") { a.closest(".chip").remove(); MODAL_SALE = true; }
