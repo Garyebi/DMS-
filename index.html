@@ -682,6 +682,7 @@ body.mode-tableau .run-bar{border-radius:0 0 12px 12px}
 .bd-t input[type=number]{border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--surface);color:var(--ink)}
 .bd-t select{border:1px solid var(--line);border-radius:6px;padding:4px;background:var(--surface);color:var(--ink)}
 .ty-d{justify-self:start;margin:-2px 0 4px 24px;font-size:.72rem;padding:1px 8px;min-height:0}
+.kpi .kpi-pbi{margin-top:6px;display:inline-block}
 </style>
 </head>
 <body>
@@ -704,7 +705,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.28.0", dateVersion: "17 décembre 2026"
+  version: "0.30.0", dateVersion: "18 décembre 2026"
 };
 
 </script>
@@ -839,6 +840,8 @@ function supabaseApi(cfg) {
       if (error) { let m = error.message; try { const j = await error.context.json(); m = j.erreur || m; } catch (e) {} throw new Error(m); }
       return data; },
     majCible: (code, d) => rpc("maj_cible", { p_code: code, p_cible: Number(d.cible) }),
+    saisirKpiRatio: (code, d) => rpc("saisir_kpi_ratio", { p_code: code, p_date: d.date, p_details: d.details || {} }),
+    saisirKpiMois: (code, d) => rpc("saisir_kpi_mois", { p_code: code, p_mois: d.mois + "-01", p_valeur: d.valeur === null || d.valeur === "" ? null : Number(d.valeur), p_details: d.details || {} }),
     saisirKpi: (code, d) => rpc("saisir_kpi", { p_code: code, p_debut: d.date, p_valeur: d.valeur === null || d.valeur === "" ? null : Number(d.valeur) }),
     majBaremeDept: d => rpc("maj_bareme_dept", { p: d }),
     majBareme: d => rpc("maj_bareme", { p_min: Number(d.minutesMin), p_cout: Number(d.coutMin), p_secu: !!d.securiteToujours }),
@@ -3555,7 +3558,29 @@ function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd, ced
 }
 
 /* ---------- Pièces communes ---------- */
-const last = k => (k.valeurs.at(-1) || {}).valeur;
+/* KPI mensuels (v0.29.0) : 12 derniers mois fermés, saisis une fois par mois */
+const estMois = k => k.periode === "mois";
+const MOIS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const kpiMoisTxt = d => { const [y, m] = String(d || "").split("-"); return m ? MOIS_FR[Number(m) - 1] + " " + y : ""; };
+const moisFerme = () => { const t = new Date(), d = new Date(t.getFullYear(), t.getMonth() - 1, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+const lastMois = k => [...(k.valeurs || [])].reverse().find(v => v.valeur != null);
+const last = k => estMois(k) ? (lastMois(k) || {}).valeur : (k.valeurs.at(-1) || {}).valeur;
+const lienPbi = k => /^https:\/\/app\.powerbi\.com\//i.test(k.lien || "") ? `<a class="btn small kpi-pbi" href="${esc(k.lien)}" target="_blank" rel="noopener" data-act="kpi-lien">Voir dans Power BI</a>` : "";
+/* KPI d'efficacité en heures (v0.30.0) : estimées ÷ réelles, par groupe s'il y en a */
+const estRatio = k => k.saisie === "ratio";
+const pctR = (e, r) => r > 0 ? Math.round(e / r * 1000) / 10 : null;
+function kpiRatioHtml(k) {
+  if (!estRatio(k)) return ""; const s0 = (k.saisies || [])[0], d = s0 && s0.details;
+  if (!d) return `<div class="k-c">Heures estimées et réelles à saisir</div>${lienPbi(k)}`;
+  const g = d.groupes ? Object.entries(d.groupes).map(([n, x]) => n + " " + nf(pctR(x.est, x.reel)) + " %").join(" · ") : "";
+  return `<div class="k-c">${esc(fmtD(s0.date) + " · " + nf(d.est, 0) + " h estimées · " + nf(d.reel, 0) + " h réelles" + (d.nb ? " · " + d.nb + " unités" : ""))}</div>${g ? `<div class="k-c">${esc(g)}</div>` : ""}${lienPbi(k)}`;
+}
+function kpiMoisHtml(k) {
+  if (!estMois(k)) return ""; const v = lastMois(k), d = (v && v.details) || {};
+  const bits = [v ? kpiMoisTxt(v.debut) : "Aucun mois saisi", d.cumul != null ? "cumul de l'année " + nf(d.cumul) + unit(k) : "",
+    d.sousCible != null ? d.sousCible + " commande" + (d.sousCible > 1 ? "s" : "") + " sous la cible" + (d.total ? " sur " + d.total : "") : ""].filter(Boolean);
+  return `<div class="k-c">${esc(bits.join(" · "))}</div>${lienPbi(k)}`;
+}
 const unit = k => k.unite === "%" ? " %" : k.unite === "h" ? " h" : k.unite === "j" ? " j" : "";
 const cibleTxt = k => k.sens === "=" ? "À suivre, sans cible" : `Cible ${k.sens === "+" ? "≥" : "≤"} ${nf(k.cible)}${unit(k)}`;
 const kpiState = k => { const v = last(k); if (v == null || k.cible == null || k.sens === "=") return ""; return (k.sens === "+" ? v >= k.cible : v <= k.cible) ? "ok" : "bad"; };
@@ -3563,12 +3588,14 @@ function spark(vals, st) { const arr = vals.map(v => v.valeur).filter(v => v != 
   const pts = arr.map((v, i) => [(i / (arr.length - 1)) * (w - 4) + 2, h - 3 - ((v - mn) / r) * (h - 6)]); const line = pts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ");
   const col = st === "bad" ? "var(--bad)" : st === "ok" ? "var(--ok)" : "var(--accent)"; const l = pts.at(-1);
   return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="2,${h - 1} ${line} ${w - 2},${h - 1}" fill="${col}" fill-opacity=".12" stroke="none"/><polyline points="${line}" fill="none" stroke="${col}" stroke-width="1.6"/><circle cx="${l[0].toFixed(1)}" cy="${l[1].toFixed(1)}" r="2.6" fill="${col}"/></svg>`; }
-const kpiManuelCourant = k => (k.saisies || []).some(x => x.date > isoPlus(-7) && x.date <= isoToday());
-function kpiOrigine(k) { if (kpiManuelCourant(k)) return "saisie manuelle"; if (k.calcule) return "calculé (" + k.source + ")"; return (k.saisies || []).length ? "saisie à faire" : "à saisir"; }
+const kpiManuelCourant = k => estMois(k) ? ((k.valeurs || []).at(-1) || {}).valeur != null : (k.saisies || []).some(x => x.date > isoPlus(-7) && x.date <= isoToday());
+function kpiOrigine(k) { if (estMois(k)) return kpiManuelCourant(k) || new Date().getDate() <= 5 ? "mensuel" : "à saisir : " + kpiMoisTxt(moisFerme()); if (kpiManuelCourant(k)) return "saisie manuelle"; if (k.calcule) return "calculé (" + k.source + ")"; return (k.saisies || []).length ? "saisie à faire" : "à saisir"; }
 function kpiTile(k) { const st = kpiState(k);
-  return `<div class="kpi kpi-click ${st}" data-act="kpi" data-code="${esc(k.code)}" role="button" tabindex="0" title="Cliquer pour saisir une valeur"><div class="k-l"><span class="sq">${k.cat}</span>${esc(k.nom)}</div><div class="row between" style="align-items:flex-end"><div class="k-v num">${nf(last(k))}${unit(k)}</div>${spark(k.valeurs, st)}</div><div class="k-c">${cibleTxt(k)} · ${esc(kpiOrigine(k))}</div></div>`; }
+  return `<div class="kpi kpi-click ${st}" data-act="kpi" data-code="${esc(k.code)}" role="button" tabindex="0" title="Cliquer pour saisir une valeur"><div class="k-l"><span class="sq">${k.cat}</span>${esc(k.nom)}</div><div class="row between" style="align-items:flex-end"><div class="k-v num">${nf(last(k))}${unit(k)}</div>${spark(k.valeurs, st)}</div><div class="k-c">${cibleTxt(k)} · ${esc(kpiOrigine(k))}</div>${kpiMoisHtml(k)}${kpiRatioHtml(k)}</div>`; }
 async function openKpi(code) {
   const k = (await Api.kpi("")).find(x => x.code === code); if (!k) return;
+  if (estMois(k)) return openKpiMois(k);
+  if (estRatio(k)) return openKpiRatio(k);
   const st = kpiState(k);
   modal(`<div class="row between"><h2>${esc(k.nom)}</h2><span class="pill lvl">${esc(deptNom(k.dept))}</span></div>
   <div class="row between" style="align-items:flex-end;margin-bottom:10px"><div><div class="k-v num" style="font-family:var(--display);font-size:2.4rem;font-weight:600">${nf(last(k))}${unit(k)}</div><div class="small muted">${cibleTxt(k)} · ${esc(kpiOrigine(k))}</div></div>${spark(k.valeurs, st).replace('width="84" height="28"', 'width="220" height="56"')}</div>
@@ -3585,6 +3612,60 @@ async function openKpi(code) {
       if (v !== "") await Api.saisirKpi(k.code, { date: $("#k-date").value, valeur: Number(v) });
       if (ME.admin && $("#k-cible") && Number($("#k-cible").value) !== Number(k.cible)) await Api.majCible(k.code, { cible: Number($("#k-cible").value) });
       await openKpi(k.code); render(); } catch (err) { formErr("k-msg", err.message); } });
+}
+/* Saisie d'un KPI mensuel : le mois fermé, sa marge, le cumul et les commandes sous la cible */
+function openKpiMois(k) {
+  const st = kpiState(k), v0 = (m) => (k.valeurs || []).find(v => String(v.debut).slice(0, 7) === m) || {};
+  const num = (id, lbl, val) => `<label for="${id}">${lbl}<input id="${id}" type="number" step="any" value="${val == null ? "" : val}"></label>`;
+  const remplir = m => { const v = v0(m), d = v.details || {}; $("#km-val").value = v.valeur ?? ""; $("#km-cumul").value = d.cumul ?? ""; $("#km-sous").value = d.sousCible ?? ""; $("#km-total").value = d.total ?? ""; };
+  modal(`<div class="row between"><h2>${esc(k.nom)}</h2><span class="pill lvl">${esc(deptNom(k.dept))}</span></div>
+  <div class="row between" style="align-items:flex-end;margin-bottom:10px;gap:10px;flex-wrap:wrap"><div><div class="k-v num" style="font-family:var(--display);font-size:2.4rem;font-weight:600">${nf(last(k))}${unit(k)}</div><div class="small muted">${cibleTxt(k)} · ${esc(kpiOrigine(k))}</div></div>${spark(k.valeurs, st).replace('width="84" height="28"', 'width="220" height="56"')}</div>
+  <div class="notice info" style="margin-bottom:10px">KPI mensuel : une fois par mois, inscrivez le mois terminé tel qu'il paraît dans le rapport Power BI. ${esc(k.source || "")}.</div>
+  ${lienPbi(k) ? `<div style="margin-bottom:10px">${lienPbi(k)}</div>` : ""}
+  <form id="f-kpim" class="form"><label for="km-mois">Mois terminé<input id="km-mois" type="month" value="${moisFerme()}" max="${moisFerme()}"></label>
+  ${num("km-val", "Marge du mois" + (k.unite ? " (" + esc(k.unite) + ")" : ""), null)}${num("km-cumul", "Cumul de l'année" + (k.unite ? " (" + esc(k.unite) + ")" : ""), null)}
+  ${num("km-sous", "Commandes sous la cible", null)}${num("km-total", "Nombre de commandes (facultatif)", null)}
+  ${ME.admin ? num("k-cible", "Cible" + (k.unite ? " (" + esc(k.unite) + ")" : ""), k.cible) : ""}
+  <div class="full" id="k-msg"></div><div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button><button class="btn primary" type="submit">Enregistrer</button></div></form>
+  <h3 style="margin:12px 0 6px">12 derniers mois</h3><div class="scroll"><table class="t"><thead><tr><th>Mois</th><th style="text-align:right">Marge</th><th style="text-align:right">Cumul</th><th style="text-align:right">Sous la cible</th></tr></thead><tbody>${(k.valeurs || []).slice().reverse().map(v => { const d = v.details || {};
+    return `<tr><td>${esc(kpiMoisTxt(v.debut))}</td><td class="num" style="text-align:right">${nf(v.valeur)}${v.valeur == null ? "" : unit(k)}</td><td class="num" style="text-align:right">${d.cumul == null ? "–" : nf(d.cumul) + unit(k)}</td><td class="num" style="text-align:right">${d.sousCible == null ? "–" : d.sousCible + (d.total ? " / " + d.total : "")}</td></tr>`; }).join("")}</tbody></table></div>`);
+  remplir(moisFerme()); $("#km-mois").addEventListener("change", () => remplir($("#km-mois").value));
+  $("#f-kpim").addEventListener("submit", async ev => { ev.preventDefault();
+    try { const m = $("#km-mois").value, v = $("#km-val").value, cibleChange = ME.admin && $("#k-cible") && Number($("#k-cible").value) !== Number(k.cible);
+      if (!m) { formErr("k-msg", "Choisissez le mois."); return; }
+      if (v === "" && !cibleChange) { formErr("k-msg", "Inscrivez la marge du mois."); return; }
+      if (v !== "") await Api.saisirKpiMois(k.code, { mois: m, valeur: Number(v), details: { cumul: $("#km-cumul").value, sousCible: $("#km-sous").value, total: $("#km-total").value } });
+      if (cibleChange) await Api.majCible(k.code, { cible: Number($("#k-cible").value) });
+      closeModal(); await openKpi(k.code); render(); } catch (err) { formErr("k-msg", err.message); } });
+}
+/* Saisie d'efficacité : heures estimées et réelles de la semaine; le serveur calcule le % */
+function openKpiRatio(k) {
+  const st = kpiState(k), gs = k.groupes || [], s0 = (k.saisies || [])[0], d0 = (s0 && s0.details) || {};
+  const ins = (id, lbl, v) => `<label for="${id}">${lbl}<input id="${id}" type="number" step="any" min="0" value="${v == null ? "" : v}"></label>`;
+  const blocs = gs.length ? gs.map((g, i) => { const x = (d0.groupes || {})[g] || {}; return ins("kr-e" + i, esc(g) + " : heures estimées", null) + ins("kr-r" + i, esc(g) + " : heures réelles", null); }).join("")
+    : ins("kr-e", "Heures estimées ou standard", null) + ins("kr-r", "Heures réelles", null);
+  modal(`<div class="row between"><h2>${esc(k.nom)}</h2><span class="pill lvl">${esc(deptNom(k.dept))}</span></div>
+  <div class="row between" style="align-items:flex-end;margin-bottom:10px;gap:10px;flex-wrap:wrap"><div><div class="k-v num" style="font-family:var(--display);font-size:2.4rem;font-weight:600">${nf(last(k))}${unit(k)}</div><div class="small muted">${cibleTxt(k)} · ${esc(kpiOrigine(k))}</div></div>${spark(k.valeurs, st).replace('width="84" height="28"', 'width="220" height="56"')}</div>
+  <div class="notice info" style="margin-bottom:10px">Inscrivez les heures de la semaine telles qu'elles paraissent dans le rapport. Le DMS calcule l'efficacité : heures estimées ÷ heures réelles. Plus de 100 % : moins de temps que prévu. ${esc(k.source || "")}.</div>
+  ${lienPbi(k) ? `<div style="margin-bottom:10px">${lienPbi(k)}</div>` : ""}
+  <form id="f-kpir" class="form"><label for="kr-date">Semaine (date du rapport)<input id="kr-date" type="date" value="${isoToday()}" max="${isoToday()}"></label>${ins("kr-nb", "Nombre d'unités (facultatif)", null)}
+  ${blocs}<div class="full small" id="kr-calc"></div>
+  ${ME.admin ? ins("k-cible", "Cible" + (k.unite ? " (" + esc(k.unite) + ")" : ""), k.cible) : ""}
+  <div class="full" id="k-msg"></div><div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button><button class="btn primary" type="submit">Enregistrer</button></div></form>
+  <h3 style="margin:12px 0 6px">Saisies</h3>${(k.saisies || []).length ? `<div class="scroll"><table class="t"><thead><tr><th>Semaine</th><th style="text-align:right">Efficacité</th><th style="text-align:right">Estimées</th><th style="text-align:right">Réelles</th><th>Par</th><th></th></tr></thead><tbody>${k.saisies.map(x => { const d = x.details || {};
+    return `<tr><td>${fmtD(x.date)}</td><td class="num" style="text-align:right">${nf(x.valeur)}${unit(k)}</td><td class="num" style="text-align:right">${d.est == null ? "–" : nf(d.est) + " h"}</td><td class="num" style="text-align:right">${d.reel == null ? "–" : nf(d.reel) + " h"}</td><td>${esc(x.par)}</td><td><button class="btn small" type="button" data-act="kpi-effacer" data-code="${esc(k.code)}" data-date="${esc(x.date)}">Effacer</button></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="muted small">Aucune saisie.</div>`}`);
+  const lire = () => gs.length ? gs.map((g, i) => [g, $("#kr-e" + i).value, $("#kr-r" + i).value]) : [[null, $("#kr-e").value, $("#kr-r").value]];
+  const calc = () => { const l = lire().filter(x => x[1] !== "" && x[2] !== ""), te = l.reduce((a, x) => a + Number(x[1]), 0), tr = l.reduce((a, x) => a + Number(x[2]), 0), p = pctR(te, tr);
+    $("#kr-calc").innerHTML = p == null ? "" : `Efficacité calculée : <strong>${nf(p)} %</strong>` + (gs.length && l.length > 1 ? " · " + l.map(x => esc(x[0]) + " " + nf(pctR(Number(x[1]), Number(x[2]))) + " %").join(" · ") : ""); };
+  $("#f-kpir").addEventListener("input", calc);
+  $("#f-kpir").addEventListener("submit", async ev => { ev.preventDefault();
+    try { const l = lire(), rempli = l.some(x => x[1] !== "" || x[2] !== ""), cibleChange = ME.admin && $("#k-cible") && Number($("#k-cible").value) !== Number(k.cible);
+      if (!rempli && !cibleChange) { formErr("k-msg", "Inscrivez les heures estimées et réelles."); return; }
+      if (rempli) { const det = { nb: $("#kr-nb").value };
+        if (gs.length) { det.groupes = {}; l.forEach(x => { if (x[1] !== "" || x[2] !== "") det.groupes[x[0]] = { est: x[1], reel: x[2] }; }); } else { det.est = l[0][1]; det.reel = l[0][2]; }
+        await Api.saisirKpiRatio(k.code, { date: $("#kr-date").value, details: det }); }
+      if (cibleChange) await Api.majCible(k.code, { cible: Number($("#k-cible").value) });
+      closeModal(); await openKpi(k.code); render(); } catch (err) { formErr("k-msg", err.message); } });
 }
 function kpiTiles(list, grouped) {
   if (!list.length) return `<div class="empty">Aucun KPI défini pour cette portée.</div>`;
