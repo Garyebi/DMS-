@@ -684,6 +684,14 @@ body.mode-tableau .run-bar{border-radius:0 0 12px 12px}
 .ty-d{justify-self:start;margin:-2px 0 4px 24px;font-size:.72rem;padding:1px 8px;min-height:0}
 .kpi .kpi-pbi{margin-top:6px;display:inline-block}
 .kf-rencs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px;margin-top:4px}
+.rn-mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.rn-mod{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
+.rn-mod input{margin-top:3px}
+.sy-t td,.sy-t th{padding:4px 6px}
+.sy-c{display:block;width:100%;min-width:64px;border:0;border-radius:6px;padding:5px 6px;font:inherit;font-size:.85rem;cursor:pointer;text-align:center}
+.sy-ok{background:var(--ok-soft);color:var(--ok)}
+.sy-warn{background:var(--warn-soft);color:var(--warn)}
+.sy-bad{background:var(--bad-soft);color:var(--bad)}
 </style>
 </head>
 <body>
@@ -706,7 +714,7 @@ window.DMS_CONFIG = {
   supabaseKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhZ3J5cGZ2Z2trZ21ldXBidmFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ4MDE3NTQsImV4cCI6MjExMDM3Nzc1NH0.ZnG3MdwvgwbvYBXWxHgJ9ikNaaZDyeJvpDVuD5gtomk",
   /* Passe à true quand les TI ont inscrit le DMS dans Microsoft Entra et que le fournisseur Azure est activé dans Supabase. */
   connexionMicrosoft: false,
-  version: "0.31.0", dateVersion: "18 décembre 2026"
+  version: "1.0.0", dateVersion: "18 décembre 2026"
 };
 
 </script>
@@ -824,7 +832,6 @@ function supabaseApi(cfg) {
     kpiBanque: async dept => (await rpc("kpi_liste", { p_dept: dept || null })) || [],
     majKpiActif: (code, actif) => rpc("maj_kpi_actif", { p_code: code, p_actif: !!actif }),
     wrikeSuivis: () => rpc("wrike_suivis"),
-    effacerEssais: () => rpc("effacer_essais"),
     archiverFermes: jours => rpc("archiver_fermes", { p_jours: jours }),
     santeDms: jours => rpc("sante_dms", { p_jours: jours }),
     verifierEscalades: () => rpc("verifier_escalades"),
@@ -841,6 +848,7 @@ function supabaseApi(cfg) {
       if (error) { let m = error.message; try { const j = await error.context.json(); m = j.erreur || m; } catch (e) {} throw new Error(m); }
       return data; },
     majCible: (code, d) => rpc("maj_cible", { p_code: code, p_cible: Number(d.cible) }),
+    majRencontrePerso: d => rpc("maj_rencontre_perso", { p: d }),
     creerKpi: d => rpc("creer_kpi", { p: d }),
     majKpi: (code, d) => rpc("maj_kpi", { p_code: code, p: d }),
     majKpiRencontres: (code, partout, l) => rpc("maj_kpi_rencontres", { p_code: code, p_partout: !!partout, p_rencontres: l || [] }),
@@ -859,7 +867,6 @@ function supabaseApi(cfg) {
     archiverEcart: (id, oui) => rpc("archiver_ecart", { p_id: Number(id), p_archiver: !!oui }),
     exporterDonnees: () => rpc("exporter_donnees"),
     viderJournal: conf => rpc("vider_journal", { p_confirmation: conf }),
-    remiseAZero: conf => rpc("remise_a_zero", { p_confirmation: conf }),
     journal: async f => { f = f || {}; let q = sb.from("v_journal").select("*");
       if (f.table) q = q.eq("table_nom", f.table);
       if (f.lignes) q = q.in("ligne", f.lignes.map(String));
@@ -2770,7 +2777,8 @@ const ST_BLOCS = [
   ["pareto", "Pareto des écarts du mois"], ["apercu", "Vue d'ensemble des niveaux"], ["libre", "Discussion libre"], ["ractions", "Actions de la rencontre"], ["wrike_fenetre", "Fenêtre préventive Wrike (2 semaines)"],
   ["lien", "Lien externe (Wrike, Power BI, SharePoint)"],
   ["ac_recus", "Groupe AC : écarts reçus"], ["recurrences", "Groupe AC : récurrences"], ["a_classer", "Groupe AC : causes à classer"],
-  ["projets", "Groupe AC : projets"], ["procedures", "Groupe AC : procédures à déployer"], ["postmortems", "Projets à risque et post-mortems"]
+  ["projets", "Groupe AC : projets"], ["procedures", "Groupe AC : procédures à déployer"], ["postmortems", "Projets à risque et post-mortems"],
+  ["synthese", "Synthèse SQCDP par département"], ["synthese_prod", "Synthèse SQCDP de la production"]
 ];
 const stBlocNom = b => (ST_BLOCS.find(x => x[0] === b) || [, b])[1];
 
@@ -2831,12 +2839,12 @@ async function vStructure() {
     <div class="card" style="margin-top:14px"><h3>Questions des tournées gemba</h3><p class="small" style="margin:4px 0 8px">Les grilles et leurs questions se modifient dans l'onglet Gemba, carte « Grilles de vérification ».</p><a class="btn small" href="#gemba">Aller aux grilles gemba</a></div>`;
 }
 
-function stPointRow(p) {
-  p = p || { titre: "", dureeMin: 5, bloc: "libre", lien: "" };
+function stPointRow(p, blocs) {
+  p = p || { titre: "", dureeMin: 5, bloc: "libre", lien: "" }; blocs = blocs || window.__stBlocs || ST_BLOCS;
   return `<div class="st-pt"><span class="st-n"></span>
     <input class="st-t" maxlength="80" value="${esc(p.titre)}" placeholder="Titre du point" aria-label="Titre du point">
     <input class="st-d" type="number" min="0" max="120" value="${p.dureeMin || 0}" aria-label="Durée en minutes">
-    <select class="st-b" aria-label="Contenu affiché">${opt(ST_BLOCS, p.bloc || "libre")}</select>
+    <select class="st-b" aria-label="Contenu affiché">${opt(blocs, p.bloc || "libre")}</select>
     <input class="st-l" maxlength="500" value="${esc(p.lien || "")}" placeholder="Lien (facultatif) : https://…" aria-label="Lien du point">
     <span class="st-btns"><button class="btn small" type="button" data-act="st-up" aria-label="Monter">↑</button><button class="btn small" type="button" data-act="st-down" aria-label="Descendre">↓</button><button class="btn small" type="button" data-act="st-del" aria-label="Retirer le point">✕</button></span></div>`;
 }
@@ -2846,6 +2854,7 @@ function stRenum() {
   const tot = rows.reduce((s, r) => s + (Number(r.querySelector(".st-d").value) || 0), 0); const z = $("#sr-tot"); if (z) z.textContent = tot + " min";
 }
 async function stRencontreForm(code) {
+  window.__stBlocs = null;
   const rens = await Api.rencontresAdmin(); const r = code ? rens.find(x => x.code === code) : null;
   const v = Object.assign({ nom: "", equipe: "", dept: "", frequence: "", participants: "", actif: true, points: [] }, r || {});
   const eqs = REF.equipes.filter(t => t.actif !== false || t.code === v.equipe);
@@ -3457,14 +3466,15 @@ async function vAccueil() {
 /* ---------- Rencontres ---------- */
 async function vRencontres() {
   const groups0 = [["PAN", "Panneaux"], ["MOT", "Moteurs"], ["VIS", "Vision"], ["DES", "Conception et dessin"], ["SRV", "Service"], ["PRJ", "Projets et chantiers"], [null, "Direction"]];
-  const aside = groups0.map(([g, l]) => { const rs = RENC.filter(r => r.dept === g && eq(r.equipe)); return rs.length ? `<div class="dept">${l}</div>` + rs.map(r => `<button type="button" class="meet-item" data-act="meet" data-code="${r.code}" aria-pressed="${!ui.suite && ui.meeting === r.code}"><span class="n">${esc(r.nom)}</span> <span class="pill lvl">T${eq(r.equipe).strate}</span><div class="f">${esc(r.frequence)} · ${r.dureeMin} min</div></button>`).join("") : ""; }).join("");
+  const perso = RENC.filter(r => !eq(r.equipe));
+  const aside = `<button class="btn small primary" type="button" data-act="renc-nouvelle" style="margin:2px 0 8px">+ Nouvelle rencontre</button>` + (perso.length ? `<div class="dept">Mes rencontres personnelles</div>` + perso.map(r => `<button type="button" class="meet-item" data-act="meet" data-code="${r.code}" aria-pressed="${!ui.suite && ui.meeting === r.code}"><span class="n">${esc(r.nom)}</span>${r.prive ? ` <span class="pill neutral">Privée</span>` : ""}</button>`).join("") : "") + groups0.map(([g, l]) => { const rs = RENC.filter(r => r.dept === g && eq(r.equipe)); return rs.length ? `<div class="dept">${l}</div>` + rs.map(r => `<button type="button" class="meet-item" data-act="meet" data-code="${r.code}" aria-pressed="${!ui.suite && ui.meeting === r.code}"><span class="n">${esc(r.nom)}</span> <span class="pill lvl">T${eq(r.equipe).strate}</span><div class="f">${esc(r.frequence)} · ${r.dureeMin} min</div></button>`).join("") : ""; }).join("");
   if (ui.tenue && typeof vBilan === "function") return vBilan();
   const m = RENC.find(r => r.code === ui.meeting);
   if (!m) return `<div class="layout-meet"><aside class="meet-list" aria-label="Rencontres">${aside}</aside><section><div class="empty">Choisissez une rencontre ou créez une suite.</div></section></div>`;
-  const t = eq(m.equipe);
+  const t = eq(m.equipe) || T_PERSO;
   const [ecarts, actions, sujets, tenues, kpi, ractions0] = await Promise.all([Api.ecarts({}), Api.actions({ statut: "ouvertes" }), Api.sujets(m.code), Api.tenues(m.code), Api.kpi(""), Api.ractions ? Api.ractions({ rencontre: m.code }) : []]);
   const ractions = ractions0.filter(a => a.statut !== "fait" || a.fermeLe === isoToday());
-  const avisH = typeof avisBandeau === "function" ? await avisBandeau(t.strate >= 3 ? null : (t.depts || [t.dept])) : "";
+  const avisH = typeof avisBandeau === "function" && t.strate ? await avisBandeau(t.strate >= 3 ? null : (t.depts || [t.dept])) : "";
   if (ui.listeCachee === undefined) { try { ui.listeCachee = !!localStorage.getItem("dms-liste-cachee"); } catch (e) { ui.listeCachee = false; } }
   const list = aside;
   const run = ui.run && ui.run.code === m.code ? ui.run : null;
@@ -3477,8 +3487,8 @@ async function vRencontres() {
   const barre = typeof barreOutils === "function" ? await barreOutils(m, t) : "";
   const wrBarre = aD && typeof outilsWrikeIds === "function" ? await outilsWrikeIds(m.code) : [];
   const ctx = { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd: (wd || []).filter(d => !wrBarre.includes(d.suiviId)), ced, sst };
-  const head = `<div class="meet-head"><div>${ui.listeCachee ? `<button type="button" class="o-lien meet-montrer" data-act="o-liste">☰ Toutes les rencontres</button>` : ""}<h2>${esc(m.nom)}</h2><div class="meta"><span>${esc(m.frequence)}</span><span>${m.dureeMin} min</span><span>Strate T${t.strate} : ${esc(t.nom)}</span></div><div class="meta"><span>Participants : ${esc(m.participants)}</span></div></div>
-   <div class="row"><button class="btn" data-act="tableau" type="button" title="Affichage grand format pour l'écran de la salle ou du plancher">${ui.tableau ? "Quitter le mode tableau" : "⛶ Mode tableau"}</button>${run ? "" : `<button class="btn primary" data-act="start-meet" type="button">Démarrer la rencontre</button>`}</div></div>`;
+  const head = `<div class="meet-head"><div>${ui.listeCachee ? `<button type="button" class="o-lien meet-montrer" data-act="o-liste">☰ Toutes les rencontres</button>` : ""}<h2>${esc(m.nom)}</h2><div class="meta"><span>${esc(m.frequence)}</span><span>${m.dureeMin} min</span><span>${t.strate ? `Strate T${t.strate} : ${esc(t.nom)}` : "Rencontre personnelle"}</span>${m.prive ? `<span class="pill neutral">Privée</span>` : ""}</div><div class="meta"><span>Participants : ${esc(m.participants)}</span></div></div>
+   <div class="row">${m.peutModifier ? `<button class="btn" data-act="renc-editer" data-code="${esc(m.code)}" type="button">Modifier la rencontre</button>` : ""}<button class="btn" data-act="tableau" type="button" title="Affichage grand format pour l'écran de la salle ou du plancher">${ui.tableau ? "Quitter le mode tableau" : "⛶ Mode tableau"}</button>${run ? "" : `<button class="btn primary" data-act="start-meet" type="button">Démarrer la rencontre</button>`}</div></div>`;
   const nP = m.points.length, cur = run ? m.points[run.idx] : null;
   const runBar = run ? `<div class="run-bar" role="region" aria-label="Rencontre en cours"><div class="rb-pt"><span class="small">${cur ? `Point ${run.idx + 1} de ${nP} · ${cur.dureeMin} min` : "Ordre du jour terminé"}</span><strong>${cur ? esc(cur.titre) : "Il reste à clore la rencontre"}</strong></div>
     <div class="rb-ctl"><div class="timer num ${el > m.dureeMin * 60 ? "over" : ""}" id="timer">${mmss(el)}</div><span class="small rb-sur">/ ${m.dureeMin}:00</span>
@@ -3533,8 +3543,9 @@ function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd, ced
   if (b === "ractions") return ractPoint(null, m, ractions, ecarts);
   if (b === "wrike_fenetre") return typeof wfSlot === "function" ? wfSlot(m) : "";
   if (b === "postmortems") return typeof pmBloc === "function" ? pmBloc(pm) : "";
-  const depts = t.strate === 1 ? [t.dept] : t.strate === 2 ? t.depts : deptsActifs();
+  const depts = !t.strate ? [] : t.strate === 1 ? [t.dept] : t.strate === 2 ? t.depts : deptsActifs();
   const scope = ecarts.filter(e => inTeamScope(e, t));
+  if (b === "synthese" || b === "synthese_prod") return syntheseSqcdp(ecarts, kpi, b === "synthese_prod");
   if (b === "kpi") return kpiTiles(kpi.filter(k => kpiDansRenc(k, m.code, depts)), depts.length > 1) + kpiGererBtn(m);
   if (b && b.startsWith("sqcdp-")) { const L = b.slice(6);
     const ks = kpi.filter(k => kpiDansRenc(k, m.code, depts) && k.cat === L);
@@ -3544,7 +3555,7 @@ function bloc(b, { m, t, ecarts, actions, sujets, kpi, ractions, ac, pm, wd, ced
     return plan + cedH + (ks.length ? kpiTiles(ks, depts.length > 1) : `<div class="muted small">Aucun KPI ${L} défini pour cette rencontre.</div>`) + kpiGererBtn(m)
       + `<div class="row between" style="margin:10px 0 8px"><span class="muted small">${l.length ? l.length + " écart(s) " + L + " à traiter à ce niveau, les plus graves d'abord." : "Aucun écart " + L + " à traiter à ce niveau."}</span><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" data-cat="${L}" type="button">+ Documenter un écart ${L}</button></div>`
       + l.map(e => ecartCard(e, true)).join("") + surveillanceHtml(t, ecarts, L) + visiblesHtml(t, ecarts, L) + (L === "D" && wd && typeof wdHtml === "function" ? wdHtml(wd.filter(d => depts.includes(d.dept)), depts) : "") + ractPoint(L, m, ractions, ecarts); }
-  if (b === "securite") { const l = scope.filter(e => e.cat === "S" && e.statut !== "Ferme"); const jsa = kpi.filter(k => depts.includes(k.dept) && k.nom === "Jours sans accident");
+  if (b === "securite") { const l = scope.filter(e => e.cat === "S" && e.statut !== "Ferme"); const jsa = kpi.filter(k => kpiDansRenc(k, m.code, depts) && k.nom === "Jours sans accident");
     return (typeof slotCroix === "function" ? `<div style="margin-bottom:10px">${slotCroix(depts, null, true)}</div>` : "") + `<div class="row" style="margin-bottom:8px">${jsa.map(k => `<span class="pill ${kpiState(k) === "ok" ? "ok" : "warn"}">${esc(deptNom(k.dept))} : ${nf(last(k), 0)} jours sans accident</span>`).join(" ")}</div>` + ((sk => sk.length ? `<div style="margin-bottom:10px">${kpiTiles(sk, depts.length > 1)}</div>` : "")(kpi.filter(k => depts.includes(k.dept) && k.cat === "S" && k.nom !== "Jours sans accident")))
       + (t.strate <= 2 ? `<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn small" data-act="new" data-team="${t.strate === 1 ? t.code : ""}" data-cat="S" type="button">+ Documenter un écart S</button></div>` : "")
       + (l.length ? l.map(e => ecartCard(e, e.equipeCourante === t.code)).join("") : `<div class="empty">Aucun écart de sécurité ouvert.</div>`) + ractPoint("S", m, ractions, ecarts); }
@@ -3681,7 +3692,8 @@ function openKpiRatio(k) {
 const rencDepts = r => { const t = eq(r.equipe); if (!t) return []; return t.strate === 1 ? [t.dept] : t.strate === 2 ? (t.depts || []) : deptsActifs(); };
 const kpiDansRenc = (k, code, depts) => (k.partout !== false && depts.includes(k.dept)) || (k.rencontres || []).includes(code);
 const peutGererKpi = d => !!(ME && (ME.admin || myTeams().map(eq).some(t => t && t.actif !== false && t.strate === 2 && (t.dept === d || (t.depts || []).includes(d)))));
-const peutGererRenc = r => { const ds = rencDepts(r); return !!(ME && (ME.admin || (ds.length && ds.every(peutGererKpi)))); };
+const peutGererRenc = r => { if (r && r.peutModifier !== undefined) return !!r.peutModifier; const ds = rencDepts(r); return !!(ME && (ME.admin || (ds.length && ds.every(peutGererKpi)))); };
+const T_PERSO = { code: "", nom: "Rencontre personnelle", strate: 0, dept: null, depts: [], parent: null, actif: true };
 const kpiGererBtn = m => peutGererRenc(m) ? `<div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn small" type="button" data-act="kpi-renc-gerer" data-renc="${esc(m.code)}">Gérer les KPI</button></div>` : "";
 const rencNom = c => ((RENC || []).find(r => r.code === c) || {}).nom || c;
 function kpiRencTxt(k) {
@@ -3756,6 +3768,74 @@ async function kpiRencGerer(code) {
    <div class="row" style="justify-content:space-between;margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="kpi-form-renc" data-renc="${esc(code)}">+ Créer un KPI</button>
     <span class="row" style="gap:8px"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="button" data-act="kpi-renc-ok" data-renc="${esc(code)}">Enregistrer</button></span></div>`);
   $("#krg-q").addEventListener("input", () => { const q = $("#krg-q").value.trim().toLowerCase(); document.querySelectorAll(".kr-l").forEach(l => { l.hidden = q && !l.dataset.txt.includes(q); }); });
+}
+/* ---------- Synthèse SQCDP (T3 : par département; T4 : la production en une ligne) ----------
+   Case : écarts ouverts (graves) · KPI à la cible. Rouge : un écart grave ou moins de la moitié des KPI à la cible; jaune : un écart ouvert ou un KPI hors cible. */
+function syntheseSqcdp(ecarts, kpi, resume) {
+  const ds = deptsActifs(), L = ["S", "Q", "C", "D", "P"], ouv = (ecarts || []).filter(e => !["Ferme", "Annule"].includes(e.statut));
+  const cell = (dl, c) => { const e = ouv.filter(x => dl.includes(x.dept) && x.cat === c), g = e.filter(x => x.grave).length;
+    const k = (kpi || []).filter(x => dl.includes(x.dept) && x.cat === c && kpiState(x)), ok = k.filter(x => kpiState(x) === "ok").length;
+    const cls = g || (k.length && ok * 2 < k.length) ? "bad" : e.length || ok < k.length ? "warn" : "ok";
+    return `<td><button type="button" class="sy-c sy-${cls}" data-act="sy-ecarts" data-dept="${dl.length === 1 ? dl[0] : ""}" data-cat="${c}" title="Voir les écarts ${c}">${e.length}${g ? ` (${g})` : ""}${k.length ? ` · ${ok}/${k.length}` : ""}</button></td>`; };
+  const rows = resume ? [["Production (" + ds.length + " départements)", ds]] : ds.map(d => [deptNom(d), [d]]);
+  return `<div class="small muted" style="margin-bottom:6px">Chaque case : écarts ouverts (dont graves) · KPI à la cible. Cliquez une case pour voir les écarts.</div>
+   <div class="scroll"><table class="t sy-t"><thead><tr><th>${resume ? "" : "Département"}</th>${L.map(c => `<th style="text-align:center"><span class="sq">${c}</span></th>`).join("")}</tr></thead>
+   <tbody>${rows.map(([n, dl]) => `<tr><td>${esc(n)}</td>${L.map(c => cell(dl, c)).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+/* ---------- Créer et modifier ses rencontres (v0.32.0) ---------- */
+const RENC_MODELES = {
+  one: { nom: "One-on-one", desc: "Sujets suivis, actions, points de la personne, discussion libre", points: [["Retour sur les actions", 10, "ractions"], ["Sujets suivis", 15, "sujets"], ["Points de la personne", 15, "libre"], ["Discussion libre", 10, "libre"]] },
+  plan: { nom: "Plan d'action", desc: "Actions de la rencontre, sujets suivis, décisions", points: [["Actions de la rencontre", 20, "ractions"], ["Sujets suivis", 15, "sujets"], ["Décisions et prochaines étapes", 10, "libre"]] },
+  sqcdp: { nom: "Synthèse SQCDP", desc: "Synthèse par département, KPI clés, actions", points: [["Synthèse SQCDP par département", 15, "synthese"], ["KPI clés", 10, "kpi"], ["Actions de la rencontre", 10, "ractions"], ["Sujets suivis", 10, "sujets"]] },
+  vide: { nom: "Vide", desc: "Vous ajoutez vos propres points", points: [["Discussion", 15, "libre"]] }
+};
+const blocsPour = niveau => niveau ? ST_BLOCS : ST_BLOCS.filter(b => ["libre", "lien", "sujets", "ractions", "kpi", "synthese", "synthese_prod"].includes(b[0]));
+const niveauxPermis = () => REF.equipes.filter(t => t.actif !== false && (ME.admin || myTeams().includes(t.code)));
+function rencNouvelle() {
+  window.__stBlocs = blocsPour(false);
+  modal(`<h2>Nouvelle rencontre</h2><form id="f-rn" class="form">
+   <div class="full"><div class="small muted" style="margin-bottom:6px">Partir d'un modèle</div><div class="rn-mods">${Object.entries(RENC_MODELES).map(([k, v], i) => `<label class="rn-mod" for="rn-m-${k}"><input type="radio" name="rn-m" id="rn-m-${k}" value="${k}" ${i ? "" : "checked"}><span><strong>${esc(v.nom)}</strong><br><span class="small muted">${esc(v.desc)}</span></span></label>`).join("")}</div></div>
+   <label class="full" for="rn-nom">Nom<input id="rn-nom" maxlength="80" placeholder="One-on-one · Julien et Gary"></label>
+   <label for="rn-freq">Fréquence<input id="rn-freq" maxlength="120" placeholder="Aux 2 semaines"></label>
+   <label for="rn-niv">Niveau (pour les écarts et KPI d'une équipe)<select id="rn-niv">${opt([["", "Aucun"], ...niveauxPermis().map(t => [t.code, "T" + t.strate + " · " + t.nom])], "")}</select></label>
+   <label class="check full" for="rn-prive"><input type="checkbox" id="rn-prive" checked> Privée : vous et les personnes invitées seulement</label>
+   <div class="full small muted">Après la création, « Modifier la rencontre » permet d'ajouter des points, des KPI, des invités et d'autres responsables.</div>
+   <div class="full" id="rn-msg"></div>
+   <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="submit">Créer la rencontre</button></div></form>`);
+  $("#f-rn").addEventListener("submit", async ev => { ev.preventDefault();
+    const mod = RENC_MODELES[(document.querySelector('input[name="rn-m"]:checked') || {}).value || "vide"], nom = $("#rn-nom").value.trim(), niv = $("#rn-niv").value;
+    if (!nom) { formErr("rn-msg", "Donnez un nom à la rencontre."); return; }
+    const points = mod.points.filter(p => niv || blocsPour(false).some(b => b[0] === p[2])).map(([titre, dureeMin, bloc]) => ({ titre, dureeMin, bloc }));
+    try { const code = await Api.majRencontrePerso({ nom, frequence: $("#rn-freq").value, equipe: niv, prive: $("#rn-prive").checked, points });
+      RENC = await Api.rencontres(); ui.meeting = code; ui.suite = null; ui.tenue = null; closeModal(); location.hash = "#rencontres"; render(); } catch (err) { formErr("rn-msg", err.message); } });
+}
+function rencEditer(code) {
+  const r = (RENC || []).find(x => x.code === code); if (!r) return;
+  const prop = !!(ME.admin || r.estProprietaire), niv = r.equipe || "", pers = (REF.personnes || []).filter(p => p.actif !== false && p.id !== ME.id);
+  const acc = new Set((r.acces || []).map(p => p.id)), resp = new Set((r.responsables || []).map(p => p.id));
+  window.__stBlocs = blocsPour(!!niv);
+  modal(`<h2>Modifier la rencontre</h2><form id="f-st-r" class="form">
+   <label class="full" for="re-nom">Nom<input id="re-nom" maxlength="80" value="${esc(r.nom)}"></label>
+   <label for="re-freq">Quand (jour, heure, endroit)<input id="re-freq" maxlength="120" value="${esc(r.frequence || "")}"></label>
+   <label for="re-niv">Niveau<select id="re-niv" ${prop ? "" : "disabled"}>${opt([["", "Aucun"], ...REF.equipes.filter(t => t.actif !== false && (ME.admin || myTeams().includes(t.code) || t.code === niv)).map(t => [t.code, "T" + t.strate + " · " + t.nom])], niv)}</select></label>
+   <label class="full" for="re-part">Participants<input id="re-part" maxlength="200" value="${esc(r.participants || "")}"></label>
+   <div class="full"><div class="row between"><strong>Ordre du jour</strong><span class="small muted">Durée totale : <strong id="sr-tot"></strong></span></div>
+    <div class="st-head small muted"><span>#</span><span>Titre</span><span>Min</span><span>Ce que le point affiche</span><span>Lien</span><span></span></div>
+    <div id="sr-pts">${((r.points || []).length ? r.points : [null]).map(p => stPointRow(p)).join("")}</div>
+    <button class="btn small" type="button" data-act="st-add" style="margin-top:6px">+ Ajouter un point</button>
+    <div class="small muted" style="margin-top:6px">${niv ? "" : "Sans niveau, une rencontre affiche ses sujets, ses actions, ses KPI choisis, des liens et des synthèses. Les KPI se choisissent avec « Gérer les KPI » dans la rencontre."}</div></div>
+   ${prop && r.prive ? `<fieldset class="full" style="border:0;padding:0;margin:0"><legend class="small muted">Invités (voient la rencontre)</legend><div class="kf-rencs">${pers.map(p => `<label class="check" for="re-a-${p.id}"><input type="checkbox" data-re-acc value="${p.id}" id="re-a-${p.id}" ${acc.has(p.id) ? "checked" : ""}> ${esc(p.nom)}</label>`).join("")}</div></fieldset>` : ""}
+   ${prop ? `<fieldset class="full" style="border:0;padding:0;margin:0"><legend class="small muted">Responsables (peuvent modifier la rencontre)</legend><div class="kf-rencs">${pers.map(p => `<label class="check" for="re-r-${p.id}"><input type="checkbox" data-re-resp value="${p.id}" id="re-r-${p.id}" ${resp.has(p.id) ? "checked" : ""}> ${esc(p.nom)}</label>`).join("")}</div></fieldset>` : ""}
+   ${prop && r.estProprietaire !== undefined ? `<label class="check full" for="re-actif"><input type="checkbox" id="re-actif" checked> Rencontre active (décocher pour la retirer sans perdre son historique)</label>` : ""}
+   <div class="full" id="sr-msg"></div>
+   <div class="full row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Annuler</button><button class="btn primary" type="submit">Enregistrer</button></div></form>`);
+  stRenum(); $("#sr-pts").addEventListener("input", stRenum);
+  $("#re-niv").addEventListener("change", () => { window.__stBlocs = blocsPour(!!$("#re-niv").value); document.querySelectorAll(".st-b").forEach(sel => { const v = sel.value; sel.innerHTML = opt(window.__stBlocs, v); }); });
+  $("#f-st-r").addEventListener("submit", async ev => { ev.preventDefault();
+    const points = [...document.querySelectorAll(".st-pt")].map(x => ({ titre: x.querySelector(".st-t").value, dureeMin: Number(x.querySelector(".st-d").value) || 0, bloc: x.querySelector(".st-b").value, lien: x.querySelector(".st-l").value }));
+    const d = { code, nom: $("#re-nom").value, frequence: $("#re-freq").value, participants: $("#re-part").value, equipe: $("#re-niv").value, points };
+    if (prop) { d.responsables = [...document.querySelectorAll("[data-re-resp]:checked")].map(c => Number(c.value)); if (r.prive) d.acces = [...document.querySelectorAll("[data-re-acc]:checked")].map(c => Number(c.value)); if ($("#re-actif")) d.actif = $("#re-actif").checked; }
+    try { await Api.majRencontrePerso(d); RENC = await Api.rencontres(); closeModal(); render(); } catch (err) { formErr("sr-msg", err.message); } });
 }
 function kpiTiles(list, grouped) {
   if (!list.length) return `<div class="empty">Aucun KPI défini pour cette portée.</div>`;
@@ -3939,12 +4019,11 @@ async function vAdmin() {
    <div class="full"><div class="small muted" style="margin-bottom:4px">Équipes</div><div class="row">${ref.equipes.filter(t => t.actif !== false).map(t => `<label class="check" for="np-eq-${t.code}"><input type="checkbox" class="np-eq" value="${t.code}" id="np-eq-${t.code}">${t.strate <= 4 && t.code !== "AC" ? "T" + t.strate : "AC"} ${esc(t.nom)}</label>`).join("")}</div></div>
    <label for="np-profil">Accès<select id="np-profil">${opt([["complet", "Tout le DMS"], ["sst", "SST seulement (inspections, correctifs, croix)"], ["ecarts", "Écarts EBI seulement"]], "complet")}</select></label>
    <label class="check" for="np-admin"><input type="checkbox" id="np-admin">Administrateur du DMS</label><div class="full row" style="justify-content:flex-end"><button class="btn primary" type="submit">Ajouter la personne</button></div></form></div>` : ""}
-  ${Api.effacerEssais ? `<div class="card" style="margin-top:14px"><h3>Ménage des écarts</h3><p class="small muted" style="margin:2px 0 8px">Pour garder le DMS propre sans rien perdre. Les écarts archivés restent dans Écarts, vue « Archives », et dans les statistiques.</p>
-   <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><button class="btn" type="button" data-act="essais">Effacer les écarts d'essai</button>
-   <span class="row" style="gap:6px;align-items:center"><button class="btn" type="button" data-act="arch-lot">Archiver les écarts réglés depuis plus de</button><input id="arch-j" type="number" min="0" max="3650" value="7" style="width:70px" aria-label="Nombre de jours"><span class="small">jours</span></span></div>
+  ${ME.admin ? `<div class="card" style="margin-top:14px"><h3>Ménage des écarts</h3><p class="small muted" style="margin:2px 0 8px">Pour garder le DMS propre sans rien perdre. Les écarts archivés restent dans Écarts, vue « Archives », et dans les statistiques.</p>
+   <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">   <span class="row" style="gap:6px;align-items:center"><button class="btn" type="button" data-act="arch-lot">Archiver les écarts réglés depuis plus de</button><input id="arch-j" type="number" min="0" max="3650" value="7" style="width:70px" aria-label="Nombre de jours"><span class="small">jours</span></span></div>
    <div id="mn-msg" style="margin-top:8px"></div><p class="small muted" style="margin:8px 0 0">L'archivage automatique se règle dans la carte « Archives et fichiers ».</p></div>` : ""}
-  ${Api.remiseAZero ? `<div class="card" style="margin-top:14px"><h3>Sauvegarde et ménage</h3><p class="small muted">Pour repartir à neuf après des essais. Une copie complète de la base se télécharge d'abord sur votre ordinateur, automatiquement.</p>
-   <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn" type="button" data-act="sauvegarde">Télécharger une sauvegarde</button><button class="btn" type="button" data-act="menage" data-quoi="journal">Vider le journal des modifications</button><button class="btn" type="button" data-act="menage" data-quoi="tout" style="border-color:var(--bad);color:var(--bad)">Remise à zéro des données d'essai</button></div></div>` : ""}
+  ${Api.viderJournal ? `<div class="card" style="margin-top:14px"><h3>Sauvegarde</h3><p class="small muted">Une copie complète de la base se télécharge sur votre ordinateur.</p>
+   <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn" type="button" data-act="sauvegarde">Télécharger une sauvegarde</button><button class="btn" type="button" data-act="menage" data-quoi="journal">Vider le journal des modifications</button></div></div>` : ""}
   ${Api.journal ? `<div class="card" style="margin-top:14px"><div class="row between"><div><h3>Journal des modifications</h3><p class="small muted" style="margin:2px 0 0">Toutes les modifications : qui, quand, avant et après, avec filtres et recherche.</p></div><a class="btn" href="#journal">Ouvrir le journal</a></div></div>` : ""}
   <div class="card" style="margin-top:14px"><div class="row between" style="gap:8px;flex-wrap:wrap"><h3>Banque de KPI et cibles</h3><button class="btn small primary" type="button" data-act="kpi-form">+ Nouveau KPI</button></div><p class="small muted">Un KPI décoché passe en réserve : il quitte les rencontres et l'accueil, mais garde son historique. Recochez-le quand le sujet revient. Cibles à valider par les VP.</p><div class="scroll"><table class="t"><thead><tr><th>Affiché</th><th>Département</th><th></th><th>KPI</th><th>Source</th><th>Sens</th><th>Cible</th><th>Rencontres</th><th></th></tr></thead><tbody>${kpi.map(k => `<tr class="${k.actif === false ? "muted" : ""}"><td>${Api.majKpiActif ? `<input type="checkbox" data-act="kpi-actif" data-code="${esc(k.code)}" ${k.actif === false ? "" : "checked"} aria-label="Afficher ${esc(k.nom)}">` : "oui"}</td><td>${esc(deptNom(k.dept))}</td><td><span class="sq">${k.cat}</span></td><td>${esc(k.nom)}</td><td>${esc(k.source)}</td><td>${k.sens === "+" ? "Plus haut = mieux" : k.sens === "=" ? "À suivre" : "Plus bas = mieux"}</td><td><input type="number" step="any" value="${k.cible}" data-act="cible" data-code="${k.code}" aria-label="Cible de ${esc(k.nom)}" style="width:90px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--surface)">${unit(k)}</td><td class="small">${esc(kpiRencTxt(k))}</td><td>${peutGererKpi(k.dept) ? `<button class="btn small" type="button" data-act="kpi-form" data-code="${esc(k.code)}">Modifier</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
@@ -4031,7 +4110,7 @@ async function menageFaire(quoi) {
   if (conf !== "EFFACER") { formErr("mg-msg", "Écrivez EFFACER pour confirmer."); return; }
   try {
     const nom = await telechargerSauvegarde();
-    const r = quoi === "tout" ? await Api.remiseAZero(conf) : await Api.viderJournal(conf);
+    const r = await Api.viderJournal(conf);
     fermerModal(true);
     modal(`<h2>C'est fait</h2><p>${quoi === "tout" ? `${(r && r.ecarts) || 0} écart(s) et leurs données ont été effacés. Le prochain écart sera E-00001.` : `${r || 0} ligne(s) de journal effacée(s).`}</p><p class="small muted">Sauvegarde téléchargée : ${esc(nom)}</p><div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-act="close">Fermer</button></div>`);
     render();
@@ -4330,6 +4409,9 @@ document.addEventListener("click", async ev => {
     else if (act === "kpi-form") await kpiForm(a.dataset.code || null);
     else if (act === "kpi-form-renc") { const r = (RENC || []).find(x => x.code === a.dataset.renc); await kpiForm(null, { rencontre: a.dataset.renc, dept: r ? rencDepts(r)[0] : null }); }
     else if (act === "kpi-renc-gerer") await kpiRencGerer(a.dataset.renc);
+    else if (act === "renc-nouvelle") rencNouvelle();
+    else if (act === "renc-editer") rencEditer(a.dataset.code);
+    else if (act === "sy-ecarts") { ui.fE = Object.assign({}, ui.fE || {}, { dept: a.dataset.dept || "", cat: a.dataset.cat, statut: "actifs" }); location.hash = "#ecarts"; }
     else if (act === "kpi-renc-ok") { try { await Api.majRencontreKpis(a.dataset.renc, [...document.querySelectorAll("[data-krg]:checked")].map(c => c.value)); closeModal(); render(); } catch (err) { formErr("k-msg", err.message); } }
     else if (act === "kpi-effacer") { await Api.saisirKpi(a.dataset.code, { date: a.dataset.date, valeur: null }); await openKpi(a.dataset.code); render(); }
     else if (act === "add-act") $("#d-acts").insertAdjacentHTML("beforeend", actRowHtml("MT"));
@@ -4359,8 +4441,6 @@ document.addEventListener("click", async ev => {
       else { await Api.archiverEcart(id, false); closeModal(); render(); } }
     else if (act === "archiver-ok") { await Api.archiverEcart(a.dataset.id, true); closeModal(); render(); }
     else if (act === "sauvegarde") await telechargerSauvegarde();
-    else if (act === "essais") { if (!a.dataset.ok) { a.dataset.ok = "1"; a.textContent = "Confirmer : effacer les essais"; a.classList.add("danger"); setTimeout(() => { if (a.isConnected) { delete a.dataset.ok; a.textContent = "Effacer les écarts d'essai"; a.classList.remove("danger"); } }, 4000); return; }
-      const n = await Api.effacerEssais(); $("#mn-msg").innerHTML = `<div class="notice ok">${n} écart(s) d'essai effacé(s).</div>`; delete a.dataset.ok; a.textContent = "Effacer les écarts d'essai"; a.classList.remove("danger"); }
     else if (act === "arch-lot") { const n = await Api.archiverFermes(Number($("#arch-j").value)); $("#mn-msg").innerHTML = `<div class="notice ok">${n} écart(s) envoyé(s) aux archives.</div>`; }
     else if (act === "menage") menageModal(a.dataset.quoi);
     else if (act === "menage-ok") await menageFaire(a.dataset.quoi);
